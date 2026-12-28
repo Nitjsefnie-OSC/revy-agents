@@ -1,0 +1,13 @@
+# Commits that only rename. GitHub skips them in blame; locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Give the names in ops/observability in English (#241)
+a06c9b5979f1b3b0143a006e4e6f259af1a14c00
+
+# Give the names in ops/evals in English (#242)
+72a05401724a4cdca2140fc3b2b3ae1b32a9e118
+
+# Give the names in ops/channel in English (#243)
+34e76482a5f726ac7ad974ec1b4ffa5e8f36bd83
+
+# Give the names in ops/routines in English (#257)
+269d4f1170fb3d5a35cd62567dd85a65900ead39
