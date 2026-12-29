@@ -6,7 +6,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { listarSkill, caminhoDaSkill, removerSkill, resumirSkills, salvarSkill, trocarContaDaSkill, erro, tituloDaSkill } from './skills.mjs';
-import { estadoDosScripts, revogarScript } from '../../ops/skills/scripts.mjs';
+import { scriptsStatus, revokeScript } from '../../ops/skills/scripts.mjs';
 import { abortarTurnoNoGateway, criarAgente } from './agent.mjs';
 import { exemplosDaPessoa } from './examples.mjs';
 import { contextoDaTela, notaDaTela } from './screen.mjs';
@@ -20,7 +20,7 @@ import { descreverHorario, HORARIO_PERSONALIZADO, lerCrons, pastaDeEstado, remov
 import { agentesDaPessoa, donoDe, lerPessoas } from '../../ops/people/person.mjs';
 import { aCadaLinha } from '../../ops/common/lines.mjs';
 import { agentesDoRegistro, dadosDosAjustes, gravarLimite, gravarQuemUsa, limitesDosAgentes } from './settings.mjs';
-import { definirQuemUsa, lerQuemUsa } from '../../ops/skills/who-uses.mjs';
+import { setWhoUses, readWhoUses } from '../../ops/skills/who-uses.mjs';
 import { gravarSilencio } from '../../ops/operations/silence.mjs';
 import { listarCards } from '../../ops/pipeline/cards.mjs';
 import { snapshot } from './state.mjs';
@@ -1053,7 +1053,7 @@ export function criarServidor({ raiz, senha, doRoot = { pasta: ROOT_FOLDER, uid:
           if (caminho === '/api/skills') {
             const skill = new URL(pedido.url,'http://localhost').searchParams.get('skill');
             const arquivos = listarSkill(raiz,skill);
-            return json(200,{skill,titulo:tituloDaSkill(arquivos.find(a=>a.nome==='SKILL.md')?.conteudo,skill),arquivos,scripts:estadoDosScripts(raiz,skill),agente:estadoDoAgente(),...(contasClaudeLigado() && (!sessaoAtual.pessoa || ehDono()) && {contasClaude:lerContas(raiz)}),csrf});
+            return json(200,{skill,titulo:tituloDaSkill(arquivos.find(a=>a.nome==='SKILL.md')?.conteudo,skill),arquivos,scripts:scriptsStatus(raiz,skill),agente:estadoDoAgente(),...(contasClaudeLigado() && (!sessaoAtual.pessoa || ehDono()) && {contasClaude:lerContas(raiz)}),csrf});
           }
           if (caminho === '/api/fontes/retorno') {
             dono();
@@ -1880,14 +1880,14 @@ export function criarServidor({ raiz, senha, doRoot = { pasta: ROOT_FOLDER, uid:
           return json(200,{contaClaude:dados.conta,commit:await gravarNoGit([relative(realpathSync(raiz),arquivo).split(sep).join('/')])});
         }
         // Delete skill or routine: only the owner, through the sheet's confirmation. Writes directly and git follows.
-        if (caminho === '/api/skills/remover') { dono(); const r = removerSkill(raiz,dados.skill); if (lerQuemUsa(raiz)[dados.skill]) r.mexidos.push(definirQuemUsa(raiz,dados.skill,null)); return json(200,{...r,commit:await gravarNoGit(r.mexidos)}); }
+        if (caminho === '/api/skills/remover') { dono(); const r = removerSkill(raiz,dados.skill); if (readWhoUses(raiz)[dados.skill]) r.mexidos.push(setWhoUses(raiz,dados.skill,null)); return json(200,{...r,commit:await gravarNoGit(r.mexidos)}); }
         // Revoke level 3 script: only the owner. It runs again only with a new approved proposal.
         if (caminho === '/api/skills/revogar-script') {
           const por = sessaoAtual.pessoa ?? dono(), pessoas = lerPessoas(raiz);
           let rel;
-          try { rel = revogarScript(raiz,String(dados.skill ?? ''),String(dados.acao ?? ''),{por,ehDono:p => pessoas[p]?.dono === true,agora:agora()}); }
+          try { rel = revokeScript(raiz,String(dados.skill ?? ''),String(dados.acao ?? ''),{por,ehDono:p => pessoas[p]?.dono === true,agora:agora()}); }
           catch (falha) { throw erro(409, falha.message); }
-          return json(200,{scripts:estadoDosScripts(raiz,dados.skill),commit:await gravarNoGit([rel])});
+          return json(200,{scripts:scriptsStatus(raiz,dados.skill),commit:await gravarNoGit([rel])});
         }
         if (caminho === '/api/rotinas/remover') {
           dono();
