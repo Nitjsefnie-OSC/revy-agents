@@ -262,14 +262,29 @@ reinicia; com o Revy Agents parado, ele não mexe em nada. Qualquer versão nova
 30 4 * * * /home/voce/revy/ops/docker/update.sh >> "$HOME/revy-atualizar.log" 2>&1
 ```
 
-No Windows, faça à mão: `docker compose exec revy revy backup` e depois `git pull` e, no PowerShell:
+No Windows, use o PowerShell na pasta do motor:
 
 ```powershell
-$env:REVY_COMMIT = git log -1 --format="%H %cI"; docker compose up -d --build
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\docker\update.ps1
 ```
 
-O `REVY_COMMIT` grava na imagem de que versão ela é. O `update.sh` já faz isso. Sem ele, em **Ajustes › Atualizações**, o "Procurar versão nova" responde
-que não dá para saber.
+O script traz o código, monta ou baixa a imagem, faz um backup quando ela muda, inicia o Revy Agents e espera ele responder antes
+de remover a imagem anterior. Ele avisa se algo falhar e mantém a imagem antiga se a nova versão não subir. Como no Linux e no
+Mac, se o Revy Agents estiver parado o script não mexe nele; se a imagem não mudou, não faz backup.
+
+Para rodar toda madrugada, abra o **Agendador de Tarefas** e crie uma tarefa diária para o horário desejado. Em **Programa/script**,
+ponha `powershell.exe`; em **Adicionar argumentos**:
+
+```text
+-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\caminho\para\revy\ops\docker\update.ps1"
+```
+
+Em **Iniciar em**, ponha a pasta do motor (a que contém o `compose.yml`). Rode a tarefa com a mesma conta do Windows que usa o
+Docker Desktop, marque **Executar somente quando o usuário estiver conectado** e deixe o Docker Desktop aberto e o computador
+ligado no horário. O bypass da política de execução vale só para esse processo do PowerShell.
+
+A imagem registra a versão em `REVY_COMMIT`; o script define essa variável antes de montar uma imagem local. Sem ela, em
+**Ajustes › Atualizações**, o "Procurar versão nova" não consegue identificar a versão.
 
 Montar a imagem a cada versão ocupa disco. De vez em quando, `docker builder prune` apaga as sobras de montagem, inclusive
 as de outros projetos seus.
@@ -316,7 +331,7 @@ baixarem de lá em vez de montar:
 REVY_IMAGEM=<o seu registro>/revy:latest
 ```
 
-Ao montar, diga de que versão a imagem é. Sem isso, o "Procurar versão nova" não consegue conferir, e o `update.sh` não resolve, porque
+Ao montar, diga de que versão a imagem é. Sem isso, o "Procurar versão nova" não consegue conferir, e os scripts `update.sh` e `update.ps1` não resolvem, porque
 só baixa a imagem:
 
 ```sh

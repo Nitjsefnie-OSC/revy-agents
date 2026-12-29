@@ -262,14 +262,29 @@ restarts; if Revy is stopped, it leaves it alone. Any new version restarts it, e
 30 4 * * * /home/you/revy/ops/docker/update.sh >> "$HOME/revy-atualizar.log" 2>&1
 ```
 
-On Windows, do it by hand: `docker compose exec revy revy backup`, then `git pull` and, in PowerShell:
+On Windows, use PowerShell in the engine folder:
 
 ```powershell
-$env:REVY_COMMIT = git log -1 --format="%H %cI"; docker compose up -d --build
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\ops\docker\update.ps1
 ```
 
-`REVY_COMMIT` records in the image which version it is. `update.sh` already does this. Without it, "Check now" in **Settings › Updates** answers that it
-can't tell.
+The script pulls the code, builds or downloads the image, makes a backup when the image changes, starts Revy Agents and waits for it
+before removing the previous image. It reports failures and leaves the old image in place if the new version does not start. As on
+Linux and Mac, a stopped Revy Agents is left alone, and an unchanged image is not backed up.
+
+To run it every night, open **Task Scheduler** and create a daily task for the time you want. Set **Program/script** to
+`powershell.exe` and **Add arguments** to:
+
+```text
+-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\path\to\revy\ops\docker\update.ps1"
+```
+
+Set **Start in** to the engine folder (the one containing `compose.yml`). Run the task as the same Windows account that runs
+Docker Desktop, choose **Run only when user is logged on**, and make sure Docker Desktop is running and the computer is awake at
+the scheduled time. The execution-policy bypass applies only to this PowerShell process.
+
+The image records its version in `REVY_COMMIT`; the update script sets it before a local build. Without it, "Check now" in
+**Settings › Updates** cannot identify the version.
 
 Building an image for each version takes disk space. Now and then, `docker builder prune` deletes the build leftovers,
 including those of your other projects.
@@ -318,7 +333,7 @@ If you have several machines, you can build it once and keep it in a private reg
 REVY_IMAGEM=<your registry>/revy:latest
 ```
 
-When you build it, say which version it is. Without this, "Check now" can't compare, and `update.sh` doesn't fix it, because it
+When you build it, say which version it is. Without this, "Check now" can't compare, and `update.sh` or `update.ps1` cannot fix it, because it
 only downloads the image:
 
 ```sh

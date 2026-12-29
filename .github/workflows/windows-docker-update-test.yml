@@ -1,0 +1,32 @@
+name: windows-docker-update-tests
+on:
+  push:
+    paths:
+      - ops/docker/update.ps1
+      - ops/docker/update.test.mjs
+      - .github/workflows/windows-docker-update-test.yml
+  pull_request:
+    paths:
+      - ops/docker/update.ps1
+      - ops/docker/update.test.mjs
+      - .github/workflows/windows-docker-update-test.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-powershell-51:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run mocked updater tests in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw 'Windows PowerShell 5.1 is required.' }
+          node --version
+          node --test --test-name-pattern="Windows PowerShell updater" ops/docker/update.test.mjs
