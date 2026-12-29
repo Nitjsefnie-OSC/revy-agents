@@ -4,8 +4,10 @@ import { EventEmitter } from "node:events";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { GH, ambienteDoGh, baixarGh, codigoDoGh, entrarNoGithub, estadoDoGithub, ghDaPasta, navegadorPronto } from "./developer.mjs";
+import { delimiter, dirname, join } from "node:path";
+import { GH, ambienteDoGh, baixarGh, codigoDoGh, entrarNoGithub, estadoDoGithub, ghDaPasta, gitAsksGh, githubHere, navegadorPronto } from "./developer.mjs";
+import { criarModoLocal } from "./local-mode.mjs";
+import { pastasDeDados } from "./paths.mjs";
 
 test("gh code: the two lines it uses", () => {
   assert.equal(codigoDoGh("\n! One-time code (5BC6-5C40) copied to clipboard\nOpen this URL"), "5BC6-5C40");
@@ -77,4 +79,46 @@ test("browser ready: only with chromium folder downloaded", () => {
   mkdirSync(join(base, "chromium-1234"));
   assert.equal(navegadorPronto(base), true);
   rmSync(base, { recursive: true, force: true, maxRetries: 9, retryDelay: 50 });
+});
+
+// A computer where the person already signed in with their own gh. `gh` here is only a file: the state is asked with a fake `run`.
+function computer(t, { hosts = "github.com:\n    user: ana-souza\n" } = {}) {
+  const home = mkdtempSync(join(tmpdir(), "home-")), bin = join(home, "programs"), config = join(home, ".config", "gh"), gh = join(bin, process.platform === "win32" ? "gh.exe" : "gh");
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 9, retryDelay: 50 }));
+  mkdirSync(bin); mkdirSync(config, { recursive: true }); writeFileSync(gh, "", { mode: 0o755 });
+  if (hosts !== null) writeFileSync(join(config, "hosts.yml"), hosts);
+  return { home, bin, config, gh, env: { PATH: ["/nowhere", bin].join(delimiter) } };
+}
+
+test("GitHub of this computer: their sign-in and their gh; signed out, another host or no gh is none", (t) => {
+  const c = computer(t);
+  assert.deepEqual(githubHere(c), { gh: c.gh, config: c.config });
+  assert.equal(githubHere({ ...c, env: { PATH: "/nowhere" } }), null);
+  const elsewhere = join(c.home, "other"); mkdirSync(elsewhere);
+  assert.equal(githubHere({ ...c, env: { ...c.env, GH_CONFIG_DIR: elsewhere } }), null, "gh itself looks only there");
+  for (const hosts of [null, "{}\n", "git.acme.com:\n    user: ana\n"]) assert.equal(githubHere(computer(t, { hosts })), null, String(hosts));
+});
+
+test("git learns to ask gh only when it does not know how to reach GitHub", () => {
+  const asked = [], run = (helper, status = 0) => (cmd, args) => { asked.push([cmd, args[0]]); return cmd === "git" ? { status: 0, stdout: helper } : { status, stdout: "", stderr: "no" }; };
+  assert.equal(gitAsksGh({ gh: "gh", git: "git", env: {}, run: run("osxkeychain\n") }), false);
+  assert.deepEqual(asked, [["git", "config"]]);
+  assert.equal(gitAsksGh({ gh: "gh", git: "git", env: {}, run: run("") }), true);
+  assert.deepEqual(asked.at(-1), ["gh", "auth"]);
+  assert.throws(() => gitAsksGh({ gh: "gh", git: "git", env: {}, run: run("", 1) }), /not connected/);
+});
+
+test("the Developer of a server uses the GitHub sign-in of the computer, until there is one made in the app; a local Revy never does", { skip: process.platform === "win32" && "a fake gh.exe does not run" }, (t) => {
+  const c = computer(t), data = join(c.home, "data"), folders = pastasDeDados(data), before = process.env.PATH;
+  // Says who is signed in from the folder it was told to look at.
+  writeFileSync(c.gh, '#!/bin/sh\nif [ -f "$GH_CONFIG_DIR/hosts.yml" ]; then echo "Logged in to github.com account $(sed -n "s/.*user: //p" "$GH_CONFIG_DIR/hosts.yml")"; else exit 1; fi\n', { mode: 0o755 });
+  process.env.PATH = `${c.bin}${delimiter}${before}`; t.after(() => { process.env.PATH = before; });
+  const resources = { motor: data, mingit: data, npm: join(data, "npm", "bin", "npm-cli.js"), postgres: data };
+  const account = (useGithubHere) => criarModoLocal({ dados: data, casa: c.home, recursos: resources, useGithubHere }).estadoDoDesenvolvedor().github;
+  mkdirSync(data);
+  assert.deepEqual(account(true), { gh: true, logado: true, conta: "ana-souza" });
+  assert.equal(account(false).logado, false);
+  mkdirSync(folders.ghConfig, { recursive: true }); writeFileSync(join(folders.ghConfig, "hosts.yml"), "github.com:\n    user: ana-app\n");
+  mkdirSync(dirname(ghDaPasta(folders.gh)), { recursive: true }); writeFileSync(ghDaPasta(folders.gh), '#!/bin/sh\necho "Logged in to github.com account ana-app"\n', { mode: 0o755 });
+  assert.equal(account(true).conta, "ana-app");
 });

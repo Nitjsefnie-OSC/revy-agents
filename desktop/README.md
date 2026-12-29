@@ -104,6 +104,7 @@ On Mac, `npm install` rejects `@embedded-postgres/windows-x64` (`os: win32`). Fi
 - The Developer of a server on this computer (`computer.mjs`, only with the window on a server): the Developer's settings on that server ask to connect, and the app asks for the
   person's yes in a system box. The key stays in `config.json`, locked by the system's safe storage; the program (`ops/pipeline/link/computer.mjs` of the engine) gets it by
   its input, never in its arguments or environment, and works in `desenvolvedor/`. The tray says how it is, pauses, prepares (GitHub, browser, Claude) and disconnects.
+  It uses the Claude and the `gh` sign-in the computer already has (`githubHere`); signing in to GitHub in the app is only for who has none, or wants another account.
   The computer doesn't sleep by itself while a task works. Local mode stops it, because then this computer is a Revy of its own.
 - Personal WhatsApp: `service.mjs subir` in the app leaves a file in `estado/servicos-pedidos/`; the app checks every 2 s and
   starts the service, which restarts only if it crashes with an error. It works only while the app is open (turning off the computer disconnects it).

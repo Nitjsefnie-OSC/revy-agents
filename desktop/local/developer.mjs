@@ -4,8 +4,8 @@
 // (no pasted token). Node is the app's own (`node` beside it + npm from data folder), already on the services' PATH.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, posix, win32 } from "node:path";
 import { tarDoSistema } from "./openclaw-prebuilt.mjs";
 
 export const GH = Object.freeze({
@@ -62,6 +62,24 @@ export function estadoDoGithub({ gh, env, rodar = spawnSync }) {
   const r = rodar(gh, ["auth", "status", "--hostname", "github.com"], { env: ambienteDoGh(env), encoding: "utf8", windowsHide: true, timeout: 20_000 });
   const texto = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   return { gh: true, logado: r.status === 0, conta: r.status === 0 ? (/account\s+(\S+)/.exec(texto)?.[1] ?? /as\s+(\S+)/.exec(texto)?.[1] ?? null) : null };
+}
+
+// The GitHub sign-in the person already has on this computer, made with their own gh: { gh, config }, or null. `env`: with the PATH where their programs are.
+// Signing in again through the app would replace it: gh keeps one key per account in the system's safe, whatever the config folder.
+export function githubHere({ env, home, platform = process.platform }) {
+  const p = platform === "win32" ? win32 : posix, path = Object.entries(env).find(([k, v]) => k.toUpperCase() === "PATH" && v)?.[1] ?? "";
+  const config = env.GH_CONFIG_DIR || (env.XDG_CONFIG_HOME && p.join(env.XDG_CONFIG_HOME, "gh")) || (platform === "win32" && env.APPDATA && p.join(env.APPDATA, "GitHub CLI")) || p.join(home, ".config", "gh");
+  try { if (!/^["']?github\.com["']?:/m.test(readFileSync(join(config, "hosts.yml"), "utf8"))) return null; } catch { return null; }
+  const gh = path.split(p.delimiter).filter(Boolean).map((d) => join(d, platform === "win32" ? "gh.exe" : "gh")).find((f) => existsSync(f));
+  return gh ? { gh, config } : null;
+}
+// Their git may not know how to reach GitHub over https (they use SSH, or never cloned): then it learns to ask gh, as signing in here does. One that knows stays as it is.
+export function gitAsksGh({ gh, git, env, run = spawnSync }) {
+  const o = { env: ambienteDoGh(env), encoding: "utf8", windowsHide: true, timeout: 20_000 };
+  if (run(git, ["config", "--get-urlmatch", "credential.helper", "https://github.com"], o).stdout?.trim()) return false;
+  const r = run(gh, ["auth", "setup-git", "--hostname", "github.com"], o);
+  if (r.status !== 0) throw new Error(`git is not connected to GitHub: ${String(r.stderr ?? "").trim()}`);
+  return true;
 }
 
 // Login by device code. `aoCodigo(code)` as soon as gh gives the code; resolves when the person authorizes

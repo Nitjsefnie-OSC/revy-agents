@@ -403,7 +403,7 @@ function thisComputer() {
   return hostname().replace(/\.(local|lan|home)$/i, "") || (MAC ? "Mac" : "PC");
 }
 let homeDeveloper = null, homeTools = null, sleepBlock = null;
-const toolsHere = () => (homeTools ??= criarModoLocal({ dados: app.getPath("userData"), claudeCode: versaoDoClaudeCode(), casa: process.env.REVY_CASA, workspace: join(app.getPath("userData"), "desenvolvedor"), log: registrar }));
+const toolsHere = () => (homeTools ??= criarModoLocal({ dados: app.getPath("userData"), claudeCode: versaoDoClaudeCode(), casa: process.env.REVY_CASA, workspace: join(app.getPath("userData"), "desenvolvedor"), useGithubHere: true, log: registrar }));
 const toolsFor = () => (lerConfig().modo === "local" ? modoLocal() : toolsHere());
 function developerHere() {
   return homeDeveloper ??= createHomeDeveloper({

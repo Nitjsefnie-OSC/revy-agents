@@ -105,6 +105,7 @@ O `npm install` no Mac recusa o `@embedded-postgres/windows-x64` (`os: win32`): 
   (`ops/pipeline/link/computer.mjs` do motor) a recebe pela entrada, nunca nos argumentos nem no ambiente, e trabalha em `desenvolvedor/`. O ícone diz como
   ele está, pausa, prepara (GitHub, navegador, Claude) e desconecta. O computador não dorme sozinho enquanto uma tarefa trabalha. O modo local o
   desliga, porque aí este computador é um Revy inteiro.
+  Ele usa o Claude e o login do `gh` que o computador já tem (`githubHere`); entrar no GitHub pelo app é só para quem não tem um, ou quer outra conta.
 - WhatsApp pessoal: o `service.mjs subir` no app deixa um arquivo em `estado/servicos-pedidos/`; o app confere a cada 2 s e
   sobe o serviço, que só volta se cair com erro. Só roda com o app aberto (o computador desligado desconecta).
 - Tela "preparando" (primeira instalação e toda abertura): barra de 0 a 100% que só anda para frente e só chega a 100% com o
