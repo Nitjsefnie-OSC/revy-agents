@@ -36,7 +36,9 @@ async function setUp(t, { count = 25 } = {}) {
     await chats.registrar(person, { id, agente: agent, mensagens: [{ role: 'user', texto: text }, { role: 'assistant', texto: `re: ${text}` }] });
     await db.consultar("update conversas set atualizada = now() - $2 * interval '1 minute' where id = $1", [id, minutesAgo]);
   };
-  for (let n = 1; n <= count; n++) { await write('ana', ID(REVY, n), `revy ${n}`, 100 - n); await write('ana', ID(FINANCE, n), `finance ${n}`, 100 - n, 'financas'); }
+  // The first ten are each of a day of their own, so the end of the list has several day headings.
+  const ago = (n) => 100 - n + (n > 10 ? 0 : (11 - n) * 24 * 60);
+  for (let n = 1; n <= count; n++) { await write('ana', ID(REVY, n), `revy ${n}`, ago(n)); await write('ana', ID(FINANCE, n), `finance ${n}`, ago(n), 'financas'); }
   await write('ana', DELETED, 'erased secret', 1); await write('ana', DELETED_FINANCE, 'erased secret', 1, 'financas');
   await chats.ocultar('ana', [DELETED, DELETED_FINANCE]);
   await write('bia', OTHER_PERSON, 'secret of hers', 1);
@@ -198,8 +200,12 @@ test('screen: older chats load a page at a time to the last one; one of them ope
     await p.waitForFunction((id) => document.querySelector('#historico .hist-item')?.dataset.id === id, ID(group, 3));
     assert.deepEqual(await listed(p), moved, 'on top, and none left the list');
     // What the next opening paints before the network is one page, the same one it reads.
-    const stored = () => p.evaluate((id) => { const key = Object.keys(localStorage).find((k) => k.startsWith('revy:conversa:')); return (JSON.parse(localStorage.getItem(key)).agentes[id].hist.match(/hist-abrir"/g) ?? []).length; }, query ? 'financas' : 'revy');
-    await p.waitForTimeout(100); assert.equal(await stored(), 20);
+    const stored = () => p.evaluate((id) => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith('revy:conversa:')), box = document.createElement('div');
+      box.innerHTML = JSON.parse(localStorage.getItem(key)).agentes[id].hist;
+      return { chats: box.querySelectorAll('.hist-item').length, endsWithAHeading: [...box.querySelectorAll('li')].at(-1).matches('.sb-dia') };
+    }, query ? 'financas' : 'revy');
+    await p.waitForTimeout(100); assert.deepEqual(await stored(), { chats: 20, endsWithAHeading: false });
     await go(`/conversa${query}`); assert.deepEqual(await listed(p), moved.slice(0, 20));
   }
 });

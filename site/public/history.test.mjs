@@ -77,6 +77,16 @@ test('older chats: with a whole page of newer ones, the list starts again and le
   assert.deepEqual(ids(list), ids(read(more, { size: 99 })));
 });
 
+test('older chats: an old chat with a new message above a page of newer ones hides no hole', () => {
+  const chats = 'abcdef'.split('').map((id, i) => at(id, i));
+  let list = addOlder(read(chats), read(chats, { before: read(chats).end }));
+  const more = [...chats.filter(e => e.id !== 'c'), ...'vwxyz'.split('').map((id, i) => at(id, 50 + i)), at('c', 60)];
+  list = keepOlder(list, read(more));
+  assert.deepEqual(ids(list), ['c', 'z', 'y']);
+  while (list.end) list = addOlder(list, read(more, { before: list.end }));
+  assert.deepEqual(ids(list), ids(read(more, { size: 99 })));
+});
+
 test('older chats: without older ones the read stays as it came, in the server order', () => {
   const page = { itens: [at('b', 1), at('c', 1), at('a', 1)], end: null };
   assert.equal(keepOlder(page, page).itens, page.itens);

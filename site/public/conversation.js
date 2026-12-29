@@ -573,7 +573,7 @@ function guardarCedo() {
     const av = $('chat-inicio').querySelector('#inicio-av'), mais = maisHist; // the face only exists in an agent's conversation
     const lista = listaHist.cloneNode(true); // only the first page: the next opening starts with it
     for (const li of [...lista.querySelectorAll('.hist-item')].slice(MAX_HIST)) li.remove();
-    if (lista.lastElementChild?.matches('.sb-dia')) lista.lastElementChild.remove();
+    while (lista.lastElementChild?.matches('.sb-dia')) lista.lastElementChild.remove();
     guardarConversaCedo(agenteId ?? 'revy', {
       dono: agente.dono || 'geral', hist: htmlParaGuardar(lista), mais: mais.hidden ? '' : mais.textContent,
       cabeca: agenteId ? htmlParaGuardar($('cabeca-agente')) : '', chat: tarefas.guardar(), inicioAv: agenteId && av ? htmlParaGuardar(av) : '',

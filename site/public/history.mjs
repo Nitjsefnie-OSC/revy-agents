@@ -24,10 +24,11 @@ function continueWith({ itens, end }, older) {
 // "Load older chats": the next page goes below. A chat the list already has stays as it is there.
 export const addOlder = (list, page) => ({ itens: continueWith(list, page.itens), end: page.end });
 
-// The list was read again, and a read brings only the first page: the chats below it, loaded before, stay. When all the chats of the
-// page are newer than the list, others may be missing between the two: then only the page counts.
+// The list was read again, and a read brings only the first page: the chats below it, loaded before, stay. When every chat of the page
+// is new or changed, others may be missing between the two: then only the page counts.
 export function keepOlder(list, page) {
-  if (!list.itens.some(e => !isOlder(e, page.end))) return page;
+  const unchanged = e => !isOlder(e, page.end) && page.itens.some(p => p.id === e.id && p.quando === e.quando);
+  if (!list.itens.some(unchanged)) return page;
   const kept = list.itens.filter(e => isOlder(e, page.end) && !isOlder(e, list.end));
   return { itens: kept.length ? continueWith(page, kept) : page.itens, end: page.end === null || isOlder(page.end, list.end) ? page.end : list.end };
 }
