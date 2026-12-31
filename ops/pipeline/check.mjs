@@ -14,7 +14,7 @@ import { ambienteDasFerramentas, falhaDaLinha, pytestFailureSummary, tirarAtalho
 const MAX_SAIDA = 8000;
 // The lines that say which test failed, from the whole output: `saida` keeps only the end, and with many files the start of the
 // failure list (and each one's file) is lost. It is with them that the failure is compared with main's (base.mjs).
-const LINHA_DE_FALHA = /^(?:# Subtest: |test at |not ok \d+ - |✖ |ℹ fail |# fail )/;
+const LINHA_DE_FALHA = /^(?:# Subtest: |test at |not ok \d+ - |✖ |ℹ fail |# fail |FAIL$)|FAIL\t/;
 const MAX_LINHAS_DE_FALHA = 2000;
 export function coletorDeFalhas() {
   let resto = "";

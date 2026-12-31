@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { rodarChecagem } from "./check.mjs";
+import { coletorDeFalhas, rodarChecagem } from "./check.mjs";
 import { arquivosQueFalharam, comandoParaRepetir, falhaSoDaBase, falhasDaSaida, mesmoArquivo, newFailures, passouNaRepeticao, rodarNaBase, testesQueFalharam } from "./base.mjs";
 
 test("testesQueFalharam reads TAP and spec, without duplicate", () => {
@@ -358,4 +358,62 @@ Ran all test suites.`;
   result.testResults[0].assertionResults[0].status = "pending";
   assert.equal(passouNaRepeticao({ ok: true, saida: JSON.stringify(result) }, retry.nomes, retry.runner), false);
   assert.equal(passouNaRepeticao({ ok: true, saida: "Tests: 1 passed, 1 total" }, retry.nomes, retry.runner), false);
+});
+
+// What `go test ./...` of Go 1.26 prints, read by the same collector the check uses.
+const goFailed = (saida, extra = {}) => {
+  const lines = coletorDeFalhas(); lines.escrever(saida);
+  return { ok: false, codigo: 1, comando: "go test ./...", saida, linhasDeFalha: lines.texto(), ...extra };
+};
+const GO_ONE = `ok  \texample.com/app/other\t0.002s
+--- FAIL: TestRetry (0.00s)
+    q_test.go:7: boom
+FAIL
+FAIL\texample.com/app/queue\t0.002s
+FAIL
+`;
+const GO_SUBTEST = GO_ONE.replace("    q_test.go:7: boom", "    --- FAIL: TestRetry/a_b (0.00s)\n        q_test.go:7: boom");
+const goFailures = (...names) => GO_ONE.replace("--- FAIL: TestRetry (0.00s)", names.map((name) => `--- FAIL: ${name} (0.00s)`).join("\n"));
+
+test("go retry: run only the failed tests of the one package that failed, without the cache", () => {
+  assert.deepEqual(comandoParaRepetir(goFailed(GO_ONE)), { comando: 'go test -v -count=1 -run "^(TestRetry)$" example.com/app/queue', nomes: ["TestRetry"], runner: "go" });
+  assert.deepEqual(comandoParaRepetir(goFailed(GO_SUBTEST)), { comando: 'go test -v -count=1 -run "^(TestRetry)$" example.com/app/queue', nomes: ["TestRetry/a_b"], runner: "go" });
+  assert.deepEqual(comandoParaRepetir(goFailed(goFailures("TestA", "FuzzB", "ExampleC"))), { comando: 'go test -v -count=1 -run "^(TestA|FuzzB|ExampleC)$" example.com/app/queue', nomes: ["TestA", "FuzzB", "ExampleC"], runner: "go" });
+  assert.deepEqual(comandoParaRepetir(goFailed(GO_ONE.replace("--- FAIL", "half--- FAIL"))).nomes, ["TestRetry"], "the test printed text with no line break");
+  assert.deepEqual(comandoParaRepetir(goFailed(`${GO_ONE.slice(0, -5)}${"ok  \texample.com/app/late\t0.002s\n".repeat(400)}FAIL\n`)).nomes, ["TestRetry"], "the failure is no longer in the last 8,000 characters");
+});
+
+test("go retry: many failures, a crash, a second package or cut output are not repeated", () => {
+  const no = (saida, why, extra) => assert.equal(comandoParaRepetir(goFailed(saida, extra)), null, why);
+  no(goFailures("TestA", "TestB", "TestC", "TestD"), "four failures");
+  no(GO_ONE.slice(0, GO_ONE.indexOf("FAIL\t")), "cut before the package");
+  no(GO_ONE.slice(0, -5), "cut before the end");
+  no(GO_ONE.replace("FAIL\nFAIL\t", "panic: boom [recovered, repanicked]\n\ngoroutine 10 [running]:\nFAIL\t"), "a panic: the tests after it never ran");
+  no(GO_ONE.replace("FAIL\nFAIL\t", "FAIL\t"), "os.Exit in a test");
+  no("PASS\nFAIL\texample.com/app/queue\t0.002s\nFAIL\n", "TestMain failed, no test did");
+  no("FAIL\texample.com/app/queue [build failed]\nFAIL\n", "it does not compile");
+  for (const other of ["FAIL\texample.com/app/late [build failed]", "FAIL\texample.com/app/late [setup failed]", "FAIL\texample.com/app/late\t0.002s", "halfFAIL\texample.com/app/late\t0.002s"]) no(`${GO_ONE.slice(0, -5)}${other}\nFAIL\n`, other);
+  no(GO_ONE.replace("app/queue", "app/$(id)"), "not a package path");
+  no(goFailures("TestA$(id)"), "not a test name");
+  no(GO_ONE, "another exit code", { codigo: 2 });
+  for (const comando of ["go test ./... && echo ok", 'go test -run "x" ./...', '(cd "api" && go test ./...)']) no(GO_ONE, comando, { comando });
+});
+
+test("go retry: it counts only when each failed test shows as passed", () => {
+  const passed = { ok: true, saida: `=== RUN   TestRetry
+=== RUN   TestRetry/a_b
+halfhalf--- PASS: TestRetry (0.00s)
+    --- PASS: TestRetry/a_b (0.00s)
+=== RUN   TestSkip
+    q_test.go:8: no
+--- SKIP: TestSkip (0.00s)
+PASS
+ok  \texample.com/app/queue\t0.002s
+` };
+  assert.equal(passouNaRepeticao(passed, ["TestRetry"], "go"), true);
+  assert.equal(passouNaRepeticao(passed, ["TestRetry/a_b"], "go"), true);
+  assert.equal(passouNaRepeticao(passed, ["TestRetry", "TestSkip"], "go"), false, "skipped");
+  assert.equal(passouNaRepeticao(passed, ["TestRetry/other"], "go"), false, "the subtest did not run");
+  assert.equal(passouNaRepeticao({ ...passed, ok: false }, ["TestRetry"], "go"), false);
+  assert.equal(passouNaRepeticao({ ok: true, saida: "testing: warning: no tests to run\nPASS\nok  \texample.com/app/queue\t0.002s [no tests to run]\n" }, ["TestRetry"], "go"), false);
 });

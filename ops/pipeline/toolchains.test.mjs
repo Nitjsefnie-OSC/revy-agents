@@ -25,6 +25,7 @@ test("failure base already had also recognized in pytest, go, cargo, vitest and 
   for (const [velha, nova, quebrou] of [
     ["FAILED tests/test_a.py::test_soma[1-2] - assert 1 == 2", "FAILED tests/test_a.py::test_outra", "ERROR tests/test_b.py - ImportError: x"],
     ["--- FAIL: TestSoma (0.00s)", "--- FAIL: TestOutra (0.01s)", "FAIL\texemplo/b [build failed]"],
+    ["--- FAIL: TestSoma (0.00s)", "text with no line break--- FAIL: TestOutra (0.01s)", "FAIL\texemplo/b [setup failed]"],
     ["test tests::soma ... FAILED", "test tests::outra ... FAILED", "error: could not compile `x` (lib test) due to 1 previous error"],
     [" FAIL  src/a.test.ts > soma > 1", " FAIL  src/a.test.ts > outra", " FAIL  src/b.test.ts [ src/b.test.ts ]"],
     ["  ● soma › dá dois", "  ● soma › outra", "  ● Test suite failed to run"],

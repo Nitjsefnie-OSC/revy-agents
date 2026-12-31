@@ -137,11 +137,29 @@ function jestRetry(r) {
   const pattern = names.map((name) => `^${name}$`).join("|");
   return { comando: `${r.comando.trim()} --runInBand --json --testNamePattern="${pattern}" --runTestsByPath "${file}"`, nomes: names, runner: "jest" };
 }
+// `go test` with one package that failed: its failed tests, `FAIL`, `FAIL<tab>package<tab>time`, and the `FAIL` that ends the run.
+// A panic, os.Exit or time out leaves out that first `FAIL`: the tests after it never ran, so running the failed ones again proves nothing.
+const GO_COMMAND = /^go test \.\/\.\.\.$/;
+function goRetry(r) {
+  if (r.codigo != null && r.codigo !== 1) return null;
+  const lines = String(r.linhasDeFalha ?? "").split(/\r?\n/);
+  const packages = lines.filter((line) => line.includes("FAIL\t"));
+  const name = packages.length === 1 && /^FAIL\t([A-Za-z0-9_][A-Za-z0-9_.~+/-]*)\t[\d.]+s$/.exec(packages[0])?.[1];
+  if (!name || lines[lines.indexOf(packages[0]) - 1] !== "FAIL" || lines.at(-1) !== "FAIL") return null;
+  const failed = [...new Set(lines.map((line) => falhaDaLinha(line)?.nome).filter(Boolean))];
+  // A failed subtest fails the tests around it: only the innermost count. The filter takes the outer test, which runs all its subtests.
+  const names = failed.filter((test) => !failed.some((other) => other.startsWith(`${test}/`)));
+  const tests = [...new Set(names.map((test) => test.split("/")[0]))];
+  if (!names.length || names.length > MAX_PARA_REPETIR || tests.some((test) => !/^(?:Test|Fuzz|Example)[\p{L}\p{N}_]*$/u.test(test))) return null;
+  // Without -count=1 a pass from Go's cache would count.
+  return { comando: `go test -v -count=1 -run "^(${tests.join("|")})$" ${name}`, nomes: names, runner: "go" };
+}
 export function comandoParaRepetir(r) {
   if (r?.ok !== false || r.fase === "preparo" || r.interrompida || naoTerminou(r)) return null;
   const texto = r.linhasDeFalha ?? r.saida;
   if (PYTEST_COMMAND.test(String(r.comando ?? "").trim())) return pytestRetry(r, texto);
   if (JEST_COMMAND.test(String(r.comando ?? "").trim())) return jestRetry(r);
+  if (GO_COMMAND.test(String(r.comando ?? "").trim())) return goRetry(r);
   const falhas = falhasDaSaida(texto);
   if (!falhas.length || falhas.length > MAX_PARA_REPETIR || falhas.some((f) => !f.arquivo || ARQUIVO_DE_TESTE.test(f.nome))) return null;
   const n = resumoDeFalhas(texto);
@@ -173,6 +191,13 @@ export function passouNaRepeticao(r, nomes, runner) {
   if (runner === "pytest") {
     for (const line of String(r.saida ?? "").split(/\r?\n/)) {
       const match = /^(.+?) PASSED(?:\s+\[\s*\d+%\])?\s*$/.exec(line.trim());
+      if (match) passaram.add(match[1]);
+    }
+    return nomes.every((name) => passaram.has(name));
+  }
+  if (runner === "go") {
+    for (const line of String(r.saida ?? "").split(/\r?\n/)) {
+      const match = /--- PASS: (\S+) \([\d.]+s\)$/.exec(line);
       if (match) passaram.add(match[1]);
     }
     return nomes.every((name) => passaram.has(name));

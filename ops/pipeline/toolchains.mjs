@@ -76,7 +76,7 @@ export function pytestFailureSummary(line) {
 const LINHAS_DE_FALHA = [
   [/^FAILED ([^\s:]+\.py)::(.+?)(?: - .*)?$/, (m) => ({ arquivo: m[1], nome: m[2] })], // pytest
   [/^ERROR ([^\s:]+\.py)(?:::.*)?(?: - .*)?$/, () => ({ inteiro: true })],
-  [/^--- FAIL: (\S+) \([\d.]+s\)$/, (m) => ({ arquivo: null, nome: m[1] })], // go
+  [/--- FAIL: (\S+) \([\d.]+s\)$/, (m) => ({ arquivo: null, nome: m[1] })], // go, also after text the test printed with no line break
   [/^FAIL\s+\S+ \[(?:build|setup) failed\]$/, () => ({ inteiro: true })],
   [/^test (\S+)(?: - should panic)? \.\.\. FAILED$/, (m) => ({ arquivo: null, nome: m[1] })], // cargo
   [/^error(?:\[E\d+\])?: could not compile /, () => ({ inteiro: true })],
