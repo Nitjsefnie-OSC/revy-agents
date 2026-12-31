@@ -125,6 +125,34 @@ export function previa(texto) {
   return t.length > MAX_PREVIA ? t.slice(0, MAX_PREVIA - 1).trimEnd() + "…" : t;
 }
 
+// The search field above the chat list: the person's chats of one agent, old ones too, newest first, with every word in one message or
+// in the title. Each language finds a word by its own endings, and the last word may be half typed. The title also matches by the
+// letters inside it, without accents. A deleted chat, and with `semTarefas` a task's own conversation, stays out as in `listar`.
+const LANGUAGES = ["portuguese", "english"];
+const WORDS = (language) => `(nullif(plainto_tsquery('${language}', $3)::text, '') || ':*')::tsquery`;
+const HAS_WORDS = (column) => `(${LANGUAGES.map((l) => `coalesce(to_tsvector('${l}', ${column}) @@ ${WORDS(l)}, false)`).join(" or ")})`;
+const ACCENTS = ["áàâãäéèêëíìîïóòôõöúùûüçñ", "aaaaaeeeeiiiiooooouuuucn"];
+// What ts_headline puts around a word it found, and splitting at both leaves the found words in the odd places.
+const FOUND = ["\u0001", "\u0002"];
+const SEARCH = `select id, titulo, atualizada, ${`case ${LANGUAGES.map((l) => `when to_tsvector('${l}', texto) @@ ${WORDS(l)} then ts_headline('${l}', texto, ${WORDS(l)}, $7)`).join(" ")} end`} as piece from (
+    select c.id, c.titulo, c.atualizada, m.texto
+      from conversas c
+      left join (select conversa, max(ordem) as ordem from mensagens where ${LANGUAGES.map((l) => `to_tsvector('${l}', texto) @@ ${WORDS(l)}`).join(" or ")} group by conversa) f on f.conversa = c.id
+      left join mensagens m on m.conversa = f.conversa and m.ordem = f.ordem
+     where c.pessoa = $1 and not c.oculta and c.agente is not distinct from $2
+       and (f.conversa is not null or ${HAS_WORDS("c.titulo")} or strpos(translate(lower(c.titulo), '${ACCENTS[0]}', '${ACCENTS[1]}'), $4) > 0)
+       and not ($5 and exists (select 1 from esteira_cards k join conversas o on o.id = k.origem where k.conversa = c.id and o.pessoa = c.pessoa and o.agente is not distinct from c.agente and not o.oculta))
+     order by ${NEWEST} limit $6
+  ) x order by ${NEWEST}`;
+export async function searchChats(banco, pessoa, text, { agente = null, semTarefas = false, limite = MAX_HIST } = {}) {
+  const words = String(text ?? "").replace(/[\s\u0000-\u001f]+/g, " ").trim().slice(0, 200);
+  if (words.length < 2) return { chats: [], more: false };
+  const letters = words.toLowerCase().replace(/./gu, (l) => ACCENTS[1][ACCENTS[0].indexOf(l)] ?? l);
+  const { rows } = await banco.consultar(SEARCH, [pessoa, agente === "revy" ? null : agente, words, letters, semTarefas, limite + 1, `StartSel=${FOUND[0]}, StopSel=${FOUND[1]}, MaxWords=18, MinWords=8`]);
+  const chats = rows.slice(0, limite).map((c) => ({ id: c.id, titulo: c.titulo, quando: c.atualizada.toISOString(), piece: c.piece ? previa(c.piece).split(/[\u0001\u0002]/) : [] }));
+  return { chats, more: rows.length > limite };
+}
+
 // The last message of each of the person's agents (from the most recent non-hidden conversation with a message), in a single query.
 // Revy is the null agent in the database. Returns { [agent]: { quando, texto, minha } }; nothing else of the conversation goes out.
 // "Your week" in My profile: per agent (null is Revy), how many of the person's conversations had movement since `desde` and the
@@ -357,6 +385,7 @@ export async function trocarContaClaude(banco, de, para) {
 export function criarConversas(abrirBanco) {
   return {
     listar: async (pessoa, opcoes) => listar(await abrirBanco(), pessoa, opcoes),
+    search: async (pessoa, text, opcoes) => searchChats(await abrirBanco(), pessoa, text, opcoes),
     pagina: async (pessoa, id, opcoes) => pagina(await abrirBanco(), pessoa, id, opcoes),
     doProjeto: async (pessoa, projeto) => doProjeto(await abrirBanco(), pessoa, projeto),
     salvar: async (pessoa, entrada) => salvar(await abrirBanco(), pessoa, entrada),

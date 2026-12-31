@@ -28,6 +28,9 @@
   <main class="conversa-workspace carregando" id="workspace">
     <!-- The open agent's conversation list: rail.js puts it in the sidebar, below the agent (mostrarConversas). -->
     <div id="cv-hist" class="sb-convs-caixa" hidden>
+      <input id="hist-search" class="hist-search" type="search" placeholder="Buscar nas conversas" aria-label="Buscar nas conversas" aria-controls="hist-found" autocomplete="off" spellcheck="false" maxlength="200">
+      <p id="hist-search-status" class="sb-nada" role="status"></p>
+      <ul id="hist-found" class="hist-lista sb-convs"></ul>
       <ul id="historico" class="hist-lista sb-convs"><li class="hist-esqueleto" aria-hidden="true"></li><li class="hist-esqueleto" aria-hidden="true"></li><li class="hist-esqueleto" aria-hidden="true"></li></ul>
       <button id="hist-older" class="sb-mais" type="button" aria-controls="historico" hidden>Carregar mais antigas</button>
       <button id="hist-mais" class="sb-mais" type="button" aria-controls="historico" aria-expanded="false" hidden>Ver mais</button>

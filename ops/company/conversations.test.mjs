@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { bancoDeTeste, semBanco } from "../tests/database-fixture.mjs";
-import { agentes, daPessoa, doProjeto, janelaDoZap, listar, MAX_MSGS, ocultar, previa, registrar, renomear, salvar, ultimasPorAgente, validar } from "./conversations.mjs";
+import { agentes, daPessoa, doProjeto, janelaDoZap, listar, MAX_MSGS, ocultar, previa, registrar, renomear, salvar, searchChats, ultimasPorAgente, validar } from "./conversations.mjs";
 
 const msgs = [{ role: "user", texto: "oi", skill: "anotar" }, { role: "assistant", texto: "olá", passos: [{ rotulo: "Lendo", ms: 3, ok: true }] }];
 
@@ -227,6 +227,60 @@ test("previa: strips simple markdown, collapses spaces and cuts at 140", () => {
   assert.equal(longa.length, 140);
   assert.ok(longa.endsWith("…"));
   assert.equal(previa("<img src=x onerror=alert(1)>"), "<img src=x onerror=alert(1)>"); // escaping is the screen's
+});
+
+test("search: a word of an old chat or of a title; another person's, another agent's and deleted ones never", { skip: semBanco }, async (t) => {
+  const banco = await bancoDeTeste(t, { migrado: true });
+  let minutes = 0;
+  // Each chat is older than the one before it.
+  const write = async (pessoa, titulo, textos, agente = null) => {
+    const id = randomUUID();
+    await registrar(banco, pessoa, { id, agente, mensagens: textos.map((texto, i) => ({ role: i % 2 ? "assistant" : "user", texto })) }, { titulo });
+    await banco.consultar("update conversas set atualizada = now() - $2 * interval '1 minute' where id = $1", [id, minutes++]);
+    return id;
+  };
+  const search = async (text, opcoes, pessoa = "gustavo") => searchChats(banco, pessoa, text, opcoes);
+  const ids = async (...x) => (await search(...x)).chats.map((c) => c.id);
+  for (let i = 0; i < 25; i++) await write("gustavo", `chat ${i}`, ["bom dia", "olá"]);
+  const old = await write("gustavo", "Viagem", ["quero viajar", "**O orçamento** ficou em 900 reais", "ok", "O orçamento novo é de 800 reais", "valeu", "de nada"]);
+  const titled = await write("gustavo", "Orçamento da reforma", ["oi", "olá"]);
+  const english = await write("gustavo", "Trip", ["book it", "I found cheaper flights to Lisbon"]);
+  const agents = await write("gustavo", "Contas", ["orçamento do mês", "certo"], "financas");
+  await write("vanusa", "Orçamento dela", ["orçamento", "certo"]);
+  await ocultar(banco, "gustavo", [await write("gustavo", "Orçamento apagado", ["orçamento", "certo"])]);
+
+  const { chats, more } = await search("orçamento");
+  assert.deepEqual(chats.map((c) => [c.id, c.titulo]), [[old, "Viagem"], [titled, "Orçamento da reforma"]], "newest first, past the 20 of the list");
+  assert.equal(more, false);
+  assert.match(chats[0].quando, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+  assert.deepEqual(chats[0].piece, ["O ", "orçamento", " novo é de 800 reais"], "of the newest message that has it, the found word apart");
+  assert.deepEqual(chats[1].piece, [], "found by the title alone");
+  assert.deepEqual(await ids("orçamento", { agente: "financas" }), [agents]);
+  assert.deepEqual(await ids("orçamento", { agente: "revy" }), [old, titled]);
+  assert.deepEqual(await ids("orçamento", {}, "ninguem"), []);
+
+  assert.deepEqual(await ids("800 orçamento"), [old], "every word, in any order");
+  assert.deepEqual(await ids("orçamento lisbon"), [], "not in one message");
+  assert.deepEqual(await ids("ORCAMENTO"), [titled], "a title without its accents");
+  assert.deepEqual(await ids("viaj"), [old], "half typed");
+  assert.deepEqual(await ids("flight"), [english], "an English word by its own endings");
+  assert.deepEqual(await ids("the flights"), [english]);
+  for (const none of ["", " ", "v", null, "elefante", "'); drop table conversas; --", "!!", "& |", "%%", "\u0000\u0000"]) assert.deepEqual(await search(none), { chats: [], more: false }, String(none));
+
+  const all = await search("bom dia");
+  assert.deepEqual([all.chats.length, all.more], [20, true]);
+  assert.equal((await search("bom dia", { limite: 25 })).more, false);
+});
+
+test("search: a task's own conversation stays out while its chat exists", { skip: semBanco }, async (t) => {
+  const banco = await bancoDeTeste(t, { migrado: true }), chat = randomUUID(), task = randomUUID();
+  for (const [id, titulo] of [[chat, "Chat"], [task, "Task"]]) await registrar(banco, "gustavo", { id, agente: "dev", mensagens: [{ role: "user", texto: "relatório" }, { role: "assistant", texto: "certo" }] }, { titulo });
+  await banco.consultar("insert into esteira_cards (pessoa, agente, repo, projeto, pedido, conversa, titulo, origem) values ('gustavo', 'dev', 'acme/shop', 'shop', 'relatório', $1, 'Task', $2)", [task, chat]);
+  const titles = async (semTarefas) => (await searchChats(banco, "gustavo", "relatório", { agente: "dev", semTarefas })).chats.map((c) => c.titulo).sort();
+  assert.deepEqual(await titles(true), ["Chat"]);
+  assert.deepEqual(await titles(false), ["Chat", "Task"]);
+  await ocultar(banco, "gustavo", [chat]);
+  assert.deepEqual(await titles(true), ["Task"], "with its chat deleted, nothing else leads to it");
 });
 
 test("agentes: every agent that ever had conversation, anyone's, hidden too; Revy (null) no", { skip: semBanco }, async (t) => {

@@ -1432,6 +1432,12 @@ export function criarServidor({ raiz, senha, doRoot = { pasta: ROOT_FOLDER, uid:
             const p = await conversas.pagina(dono(),busca.get('id') ?? '',{antes:de('antes'),depois:de('depois'),perto:de('perto'),limite:de('limite')});
             return p ? json(200,p) : json(404,{erro:'Conversa não encontrada.'});
           }
+          // The search field above the list: the chats of that same list (?agente=), the old ones too, with ?q= in the title or a message.
+          if (caminho === '/api/conversas/search') {
+            const busca = new URL(pedido.url,'http://localhost').searchParams, agente = busca.get('agente') || null;
+            if (agente && !ehDono()) throw erro(403,'Só o dono.');
+            return json(200,await conversas.search(dono(),busca.get('q'),{agente,semTarefas:Boolean(agente && esteiraLigada() && chatLigado(raiz,agente))}));
+          }
           if (caminho === '/api/conversas') {
             // ?agente=<id>: only that agent's conversations (Revy includes the old ones, without agent). Only the owner talks to agents.
             const busca = new URL(pedido.url,'http://localhost').searchParams, agente = busca.get('agente'), umaId = busca.get('id');

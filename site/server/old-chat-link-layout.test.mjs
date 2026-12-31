@@ -223,3 +223,65 @@ test('screen: a page of older chats that fails says so, and the button tries aga
   assert.deepEqual(await listed(p), range(REVY, 25, 1));
   assert.ok(await p.locator('#mensagem-status').isHidden());
 });
+
+test('server: the search answers with the chats of that list only, and an agent\'s only to the owner', { skip: semBanco }, async (t) => {
+  const { url, signIn } = await setUp(t), ana = await signIn('ana'), bia = await signIn('bia');
+  const search = async (query, cookie) => { const r = await fetch(`${url}/api/conversas/search?${query}`, { headers: { cookie } }); return { status: r.status, body: await r.json() }; };
+  const ids = async (query, cookie) => (await search(query, cookie)).body.chats.map((c) => c.id);
+  assert.deepEqual(await ids('q=revy+1', ana), [...range(REVY, 19, 10), ID(REVY, 1)], 'the last word may be half typed');
+  assert.deepEqual(await ids('agente=financas&q=finance+3', ana), [ID(FINANCE, 3)]);
+  assert.deepEqual(await ids('agente=revy&q=finance', ana), []);
+  assert.deepEqual(await ids('q=secret', ana), [], 'deleted, or of another person');
+  assert.deepEqual(await ids('q=secret', bia), [OTHER_PERSON]);
+  assert.deepEqual((await search('', ana)).body, { chats: [], more: false });
+});
+
+test('screen: the search finds chats older than the list and opens one after the other, and the list stays as it was', onScreen, async (t) => {
+  const house = await setUp(t);
+  for (const [group, query, name, theme] of [[REVY, '', 'revy', 'dark'], [FINANCE, '?agente=financas', 'finance', 'light']]) {
+    const { p, go, speeches } = await openPage(t, house, { theme }), saved = [];
+    p.on('request', (r) => { if (new URL(r.url()).pathname === '/api/conversas/salvar') saved.push(r.postData()); });
+    const field = p.getByRole('searchbox', { name: 'Buscar nas conversas' }), found = p.locator('#hist-found .hist-item'), status = p.locator('#hist-search-status');
+    await go(`/conversa${query}`);
+    await p.locator('#hist-mais').click(); const before = await listed(p);
+    await field.fill(`re: ${name}`);
+    await status.filter({ hasText: `As 20 conversas mais novas com “re: ${name}”. Escreva mais para achar as outras.` }).waitFor();
+    assert.equal(await found.count(), 20);
+    await field.fill(`${name} 2`); await status.filter({ hasText: '7 conversas com' }).waitFor();
+    assert.deepEqual(await found.evaluateAll((all) => all.map((li) => li.dataset.id)), [...range(group, 25, 20), ID(group, 2)]);
+    assert.match(await found.last().innerText(), new RegExp(`re: ${name} 2$`));
+    assert.deepEqual(await found.last().locator('mark').allInnerTexts(), [name, '2']);
+    for (const id of ['#historico', '#hist-older', '#hist-mais']) assert.equal(await p.locator(id).isVisible(), false, id);
+    if (PHOTOS) { mkdirSync(PHOTOS, { recursive: true }); await p.evaluate(() => document.fonts.ready); await p.screenshot({ path: join(PHOTOS, `search-${name}.png`) }); }
+    // By keyboard, from the field to the last one found.
+    await field.focus(); for (let i = 0; i < 7; i++) await p.keyboard.press('Tab');
+    await p.keyboard.press('Enter'); await p.locator('.cv-msg.assistant', { hasText: `re: ${name} 2` }).waitFor();
+    assert.deepEqual((await speeches()).map((x) => x.trim().split('\n')[0]), [`${name} 2`, `re: ${name} 2`]);
+    assert.equal(await p.locator('#hist-found [aria-current="true"]').evaluate((n) => n.closest('li').dataset.id), ID(group, 2));
+    await field.fill(`${name} 3`); await status.filter({ hasText: '1 conversa com' }).waitFor();
+    await found.locator('.hist-abrir').click(); await p.locator('.cv-msg.assistant', { hasText: `re: ${name} 3` }).waitFor();
+    await field.press('Escape');
+    assert.equal(await field.inputValue(), ''); assert.equal(await status.innerText(), ''); assert.equal(await found.count(), 0);
+    assert.deepEqual((await listed(p)).slice(0, before.length), before, 'none moved to the top');
+    assert.equal(await p.locator('#historico .hist-item.atual').getAttribute('data-id'), ID(group, 3));
+    assert.deepEqual(saved, [], 'opening writes nothing');
+  }
+});
+
+test('screen: a search with no result, one that fails and a late answer each say what they are', onScreen, async (t) => {
+  const house = await setUp(t), { p, go } = await openPage(t, house), search = (text) => (u) => u.pathname === '/api/conversas/search' && u.searchParams.get('q') === text;
+  const field = p.locator('#hist-search'), found = p.locator('#hist-found .hist-item'), status = p.locator('#hist-search-status');
+  await go('/conversa');
+  await field.fill('elephant'); await status.filter({ hasText: 'Nenhuma conversa com “elephant”.' }).waitFor();
+  assert.equal(await status.getAttribute('role'), 'status'); assert.equal(await found.count(), 0);
+  await p.route(search('broken'), (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"erro":"Banco fora"}' }));
+  await field.fill('broken'); await status.filter({ hasText: 'Banco fora' }).waitFor();
+  let answer; const asked = new Promise((ok) => { answer = ok; });
+  await p.route(search('revy 1'), (r) => answer(() => r.fallback()));
+  await field.fill('revy 1'); const release = await asked;
+  await field.fill('revy 25'); await status.filter({ hasText: '1 conversa com “revy 25”' }).waitFor();
+  const late = p.waitForResponse((r) => search('revy 1')(new URL(r.url()))); await release(); await late; await p.waitForTimeout(100);
+  assert.deepEqual(await found.evaluateAll((all) => all.map((li) => li.dataset.id)), [ID(REVY, 25)]);
+  // One letter is not a search: the list is back.
+  await field.fill('r'); assert.equal(await p.locator('#historico').isVisible(), true); assert.equal(await status.innerText(), '');
+});

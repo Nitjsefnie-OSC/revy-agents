@@ -397,6 +397,62 @@ async function loadOlder() {
   // The button may leave with the last page: the focus goes on from the first chat that arrived.
   if (focused) ([...listaHist.querySelectorAll('.hist-item')].find(li => !had.has(li.dataset.id)) ?? listaHist.querySelector('.hist-item:last-child'))?.querySelector('.hist-abrir')?.focus();
 }
+// Search in the list: what was found takes the list's place while there is text in the field, and stays when one of them opens.
+const searchField = $('hist-search'), searchStatus = $('hist-search-status'), foundList = $('hist-found');
+let searchRound = 0, searchTimer = null;
+const searchedText = () => { const text = searchField.value.trim(); return text.length < 2 ? '' : text; };
+function searchChats() {
+  const text = searchedText(), round = ++searchRound;
+  clearTimeout(searchTimer);
+  caixaHist.classList.toggle('searching', Boolean(text));
+  if (!text) { foundList.replaceChildren(); searchStatus.textContent = ''; return; }
+  searchTimer = setTimeout(async () => {
+    let chats = [], status;
+    try {
+      const found = await pedir(`/api/conversas/search?${new URLSearchParams({ ...(agenteId && { agente: agenteId }), q: text })}`);
+      chats = found.chats.filter(e => !ocultando.has(e.id));
+      status = found.more ? tx`As ${chats.length} conversas mais novas com “${text}”. Escreva mais para achar as outras.` : chats.length > 1 ? tx`${chats.length} conversas com “${text}”` : chats.length ? tx`1 conversa com “${text}”` : tx`Nenhuma conversa com “${text}”.`;
+    } catch (e) { status = e.message; }
+    if (round !== searchRound) return; // the text changed meanwhile
+    searchStatus.textContent = status;
+    foundList.replaceChildren(...conversasPorDia(chats).flatMap(({ dia, itens }) => [elemento('li', dia, 'sb-dia'), ...itens.map(foundItem)]));
+    markOpenChat();
+  }, 250);
+}
+function foundItem({ conversa: e, hora }) {
+  const li = elemento('li', undefined, 'hist-item'), abrir = elemento('button', undefined, 'hist-abrir'), meta = elemento('span', undefined, 'hist-meta');
+  li.dataset.id = e.id; abrir.type = 'button';
+  meta.append(elemento('span', hora, 'hist-hora'));
+  abrir.append(elemento('span', e.titulo, 'hist-titulo'), meta);
+  if (e.piece.length) { const piece = elemento('span', undefined, 'hist-piece'); piece.append(...e.piece.map((part, i) => (i % 2 ? elemento('mark', part) : part))); abrir.append(piece); }
+  abrir.addEventListener('click', () => openFound(e.id));
+  li.append(abrir);
+  return li;
+}
+function markOpenChat() {
+  for (const li of foundList.querySelectorAll('.hist-item')) {
+    const open = li.dataset.id === conversa;
+    li.classList.toggle('atual', open);
+    if (open) li.firstElementChild.setAttribute('aria-current', 'true'); else li.firstElementChild.removeAttribute('aria-current');
+  }
+}
+// A chat older than the list joins it, as one opened by a link does.
+async function openFound(id) {
+  if (id === conversa) { fecharBarra(); return; }
+  if (!listed(id)) {
+    retomando = id;
+    const { itens, falhou } = await lerHist(agenteId, false, id), item = itens.find(e => e.id === id);
+    if (retomando !== id || falhou) return; // another chat was asked for meanwhile, or lerHist already said why
+    if (!item) { mostrarAviso(tx('Não achei essa conversa. Ela foi apagada ou não é sua.'), { ms: 6000 }); return; }
+    if (!listed(id)) Object.assign(hist, addOlder(hist, { itens: [item], end: hist.end }));
+  }
+  retomar(id);
+}
+searchField.addEventListener('input', searchChats);
+searchField.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !searchField.value) return;
+  e.preventDefault(); e.stopPropagation(); searchField.value = ''; searchChats();
+});
 // The history read error stays in the status line until the database answers again: a read or write that
 // succeeds removes it. Only it: the line also carries other notes (NOTA_FECHANDO, opening error), which are not its.
 let erroDoHist = '';
@@ -587,6 +643,7 @@ function pintarHist() {
       lista.append(li);
     }
   }
+  markOpenChat();
   if (!naLista.length) lista.append(elemento('li', tx('Nenhuma conversa ainda. Escreva no chat para começar.'), 'sb-nada'));
   // The bar (rail.js) may move the list: the blur of that change does not count either.
   repintandoHist = true;
