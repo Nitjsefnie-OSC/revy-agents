@@ -465,6 +465,8 @@ Duas esperas, as duas em `waiting.mjs` e `shell.css`, monocromáticas:
 - **Age sozinho:** a segunda linha dos Ajustes, na mesma caixa das outras. Desligado, a dica inteira fica embaixo, em vermelho. Ligado é
   discreto: a linha encurta, e só o ícone, ela e a chave levam a cor (`--perigo*`), mais um triângulo no menu. Nada de caixa vermelha, contorno
   no personagem ou etiqueta no título.
+- **E se agisse sozinho?:** a linha seguinte, só com a chave desligada. À direita, quantos pedidos dos últimos 7 dias você recusou e
+  teriam saído sem perguntar; sem nenhum, quantos teriam saído. A janela traz os recusados primeiro, depois a frase inteira. Com menos de 5 pedidos, "Ainda é cedo".
 - **Sempre deixar, do chat:** a linha seguinte, com as marcas dos serviços liberados. A janela lista cada ação com a conta embaixo e "Voltar a
   perguntar".
 - **O que grava quando:** nome, papel, grupo, o que faz e instruções esperam o Salvar. Contas, chaves, personagem, modelo, etapas, rotinas e

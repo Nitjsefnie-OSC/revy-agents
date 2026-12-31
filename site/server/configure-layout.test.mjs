@@ -246,6 +246,36 @@ test('Always allow: list opens with each action service, and "Voltar a perguntar
   assert.equal(await p.locator('#dlg-sempre [data-tirar]').count(), 1); assert.equal(await p.locator('#sempre .brand-chip').count(), 1);
 });
 
+test('What if it acted on its own: last week in one line, what was refused first in the window, only while the switch is off', com, async (t) => {
+  const { p, abrir, agentes } = await montarTela(t);
+  const line = p.locator('#rehearsal small'), box = p.locator('#dlg-rehearsal .cf-d-meio');
+  await abrir('revy');
+  assert.equal(await p.locator('#rehearsal').evaluate((e) => e.previousElementSibling.id), 'sozinho', 'next to the switch');
+  assert.equal(await line.textContent(), 'Você recusou 2');
+  await p.locator('#rehearsal').click();
+  assert.deepEqual((await box.innerText()).split(/\n+/), ['O que você recusou', 'Mandar um e-mail para cliente@example.com', 'Gmail · Trabalho · qua., 23 de dez.', 'Publicar no LinkedIn', 'LinkedIn · seg., 21 de dez.',
+    '23 pedidos nos últimos 7 dias. 21 teriam saído sem perguntar. Você disse não a 2 deles.', 'Isto é sobre os pedidos da semana passada. Não diz que a próxima semana é segura.']);
+  await p.keyboard.press('Escape');
+  // The switch still asks for the password; on, there is nothing left to rehearse.
+  await p.locator('[data-sozinho]').click(); await p.locator('#cf-senha').fill(SENHA); await p.locator('#dlg-certeza [data-sim]:enabled').click(); await p.locator('#sozinho.on').waitFor();
+  assert.equal(await p.locator('#rehearsal').isVisible(), false);
+  await p.locator('[data-sozinho]').click(); await p.locator('#sozinho:not(.on)').waitFor(); assert.equal(await p.locator('#rehearsal').isVisible(), true);
+  // Fewer than five say too little; the exact edge; one alone; none refused; and what a request says is never HTML.
+  for (const [rehearsal, short, long] of [
+    [{ total: 4, alone: 4, refused: [{ id: 'a', action: 'x', where: '', when: 0 }] }, 'Ainda é cedo', 'Pedidos nos últimos 7 dias: 4. Com 5 ou mais, você vê aqui quantos teriam saído sem perguntar.'],
+    [{ total: 5, alone: 1, refused: [] }, '1 de 5', '5 pedidos nos últimos 7 dias. 1 teria saído sem perguntar. Você não disse não a nenhum deles.'],
+    [{ total: 5, alone: 0, refused: [] }, '0 de 5', '5 pedidos nos últimos 7 dias. 0 teriam saído sem perguntar.'],
+    [{ total: 9, alone: 9, refused: [{ id: 'a', action: '<img src=x onerror=alert(1)>', where: '<b>x</b>', when: 0 }] }, 'Você recusou 1', '9 pedidos nos últimos 7 dias. 9 teriam saído sem perguntar. Você disse não a 1 deles.'],
+  ]) {
+    agentes.revy.rehearsal = rehearsal; await abrir('revy');
+    assert.equal(await line.textContent(), short);
+    await p.locator('#rehearsal').click(); assert.equal(await box.locator('p').first().textContent(), long);
+    assert.equal(await box.locator('li').count(), rehearsal.total < 5 ? 0 : rehearsal.refused.length); assert.equal(await p.locator('dialog img[src="x"]').count(), 0);
+  }
+  // Without the database there is nothing to show.
+  delete agentes.revy.rehearsal; await abrir('revy'); assert.equal(await p.locator('#rehearsal').isVisible(), false);
+});
+
 test('odd data in name, account and person never becomes HTML', com, async (t) => {
   const mau = '<img src=x onerror=alert(1)>';
   const { p, abrir, agentes } = await montarTela(t, { api: (rota) => (rota === '/api/pessoas' ? { json: { pessoas: [{ id: 'ana', nome: mau, papel: 'dono' }, { id: 'marco', nome: mau, papel: 'colaborador', agentes: ['financas'] }] } } : rota === '/api/rotinas' ? { json: { rotinas: [{ id: 'r', agente: 'financas', nome: mau, quando: mau, ligada: true }] } } : undefined) });

@@ -1,6 +1,6 @@
 // "Acts on its own" in Settings (ops/approval/autonomy.mjs): the switch, the "Are you sure?" with password and the "Always allow" list.
 // Writes at once; the page's Save does not touch this. On, the screen warns without shouting: only the icon, line and switch take the color.
-import { tx, txDado, txHtml } from './language.mjs';
+import { locale, tx, txDado, txHtml } from './language.mjs';
 import { escapar } from './characters.mjs';
 import { enviar, pegar } from './agent-api.mjs';
 import { campoDeSenha, comEntradaNova } from './create-password.mjs';
@@ -45,16 +45,38 @@ export function janelaDeCerteza() {
   return janelaUnica;
 }
 
-// `atual()` returns the agent as the page has it now; `marca(toolkit)` draws the service tablet. Returns { chave, sempre }: the two
-// blocks, for the caller to place, and `receber`, for the data the network brings later.
+// The rehearsal (ops/approval/rehearsal.mjs): what last week's requests would have done with the switch on. It is shown while the switch is off.
+const ENOUGH = 5;
+const day = (ms) => new Date(ms).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+export function rehearsalText({ total, alone, refused }) {
+  if (total < ENOUGH) return { line: tx('Ainda é cedo'), sentences: [tx`Pedidos nos últimos 7 dias: ${total}. Com ${ENOUGH} ou mais, você vê aqui quantos teriam saído sem perguntar.`] };
+  const said = refused.length ? tx`Você disse não a ${refused.length} deles.` : tx('Você não disse não a nenhum deles.');
+  return {
+    line: refused.length ? tx`Você recusou ${refused.length}` : tx`${alone} de ${total}`,
+    sentences: [[tx`${total} pedidos nos últimos 7 dias.`, alone === 1 ? tx('1 teria saído sem perguntar.') : tx`${alone} teriam saído sem perguntar.`, ...(alone ? [said] : [])].join(' ')],
+    note: tx('Isto é sobre os pedidos da semana passada. Não diz que a próxima semana é segura.'),
+  };
+}
+
+// `atual()` returns the agent as the page has it now; `marca(toolkit)` draws the service tablet. Returns { chave, sempre, rehearsal }: the
+// three blocks, for the caller to place, and `receber`, for the data the network brings later.
 export function montarSozinho({ atual, csrf, marca, aoMudar = () => {} }) {
   let ligado, sempre;
   const caixa = document.createElement('div'); caixa.className = 'cf-perigo'; caixa.id = 'sozinho';
   caixa.innerHTML = txHtml`${ICONE.alerta}<b id="r-soz">Age sozinho</b><button type="button" class="cf-chave" role="switch" data-sozinho aria-checked="false" aria-labelledby="r-soz" aria-describedby="r-soz2"></button><small id="r-soz2"></small>`;
   const lista = document.createElement('button'); lista.type = 'button'; lista.className = 'cf-lin'; lista.id = 'sempre';
+  const rehearsal = document.createElement('button'); rehearsal.type = 'button'; rehearsal.className = 'cf-lin'; rehearsal.id = 'rehearsal';
   const chave = caixa.querySelector('[data-sozinho]');
 
-  const janelaDoSim = janelaDeCerteza(), jSempre = criarJanela({ id: 'dlg-sempre', titulo: tx('Sempre deixar, do chat') });
+  const janelaDoSim = janelaDeCerteza(), jSempre = criarJanela({ id: 'dlg-sempre', titulo: tx('Sempre deixar, do chat') }), rehearsalDialog = criarJanela({ id: 'dlg-rehearsal', titulo: tx('E se agisse sozinho?') });
+  function paintRehearsal() {
+    const data = atual().rehearsal; rehearsal.hidden = ligado || !data;
+    if (!data) return;
+    const { line, sentences, note } = rehearsalText(data), refused = data.total < ENOUGH ? [] : data.refused;
+    rehearsal.innerHTML = `<span>${tx('E se agisse sozinho?')}</span><small>${escapar(line)}</small>${ICONE.seta}`;
+    rehearsalDialog.meio.innerHTML = (refused.length ? `<h3 class="cf-rot">${tx('O que você recusou')}</h3><ul>${refused.map((r) => { const action = txDado(r.action); return `<li class="cf-item"><span class="cf-txt"><b>${escapar(action.charAt(0).toUpperCase() + action.slice(1))}</b><small>${escapar([r.where, day(r.when)].filter(Boolean).join(' · '))}</small></span></li>`; }).join('')}</ul>` : '')
+      + sentences.map((s) => `<p class="cf-nota">${escapar(s)}</p>`).join('') + (note ? `<p class="cf-nota">${escapar(note)}</p>` : '');
+  }
   function pintar() {
     caixa.classList.toggle('on', ligado);
     chave.setAttribute('aria-checked', String(ligado));
@@ -65,6 +87,7 @@ export function montarSozinho({ atual, csrf, marca, aoMudar = () => {} }) {
     jSempre.meio.innerHTML = sempre.length
       ? `<ul>${sempre.map((a) => { const { acao, conta } = partesDaFrase(a.frase), frase = txDado(acao); return `<li class="cf-item">${marca(servicoDaAcao(a.acao))}<span class="cf-txt"><b>${escapar(frase.charAt(0).toUpperCase() + frase.slice(1))}</b>${conta ? `<small>${escapar(conta)}</small>` : ''}</span><button type="button" class="cf-bt" data-tirar="${escapar(a.acao)}" aria-label="${escapar(tx`Voltar a perguntar: ${conta ? `${frase}, ${conta}` : frase}`)}">${tx('Voltar a perguntar')}</button></li>`; }).join('')}</ul>`
       : txHtml('<p class="cf-nota">Nada aqui. Quando você escolher “Sempre deixar” no chat, a ação aparece nesta lista.</p>');
+    paintRehearsal();
   }
   const receber = (a) => { if (janelaDoSim.ocupada() || chave.disabled) return; ligado = a.autonomia === 'sozinho'; sempre = [...(a.sempre ?? [])]; pintar(); };
   // The page's agent follows along: it redraws with it when the network brings new data.
@@ -82,11 +105,12 @@ export function montarSozinho({ atual, csrf, marca, aoMudar = () => {} }) {
     chave.disabled = false; chave.focus();
   });
   lista.addEventListener('click', () => jSempre.abrir());
+  rehearsal.addEventListener('click', () => rehearsalDialog.abrir());
   jSempre.meio.addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-tirar]'); if (!b) return;
     b.disabled = true;
     try { await gravar({ tirar: b.dataset.tirar }); mostrarAviso(tx('Salvo')); (jSempre.meio.querySelector('[data-tirar]') ?? jSempre.el.querySelector('[data-fechar]')).focus(); } catch (x) { mostrarAviso(x.message, { ms: 8000 }); b.disabled = false; }
   });
   receber(atual());
-  return { chave: caixa, sempre: lista, receber };
+  return { chave: caixa, rehearsal, sempre: lista, receber };
 }
