@@ -12,6 +12,8 @@ import {
   dataCurta, diaDaSemana, diaSP, diasEmTexto, diasEntre, horaSP, lerHorario, marcaDe, mesDe, minutoSP, nomeDoDia, ORDEM_SEMANA, PALAVRA,
   PARTES, parteDoDia, passadoCurto, proximaVez, SEMANA, SEMANA_CURTA, semanaDe, somarDias, somarMeses, tituloDosDias, vezesDoDia,
 } from '/routines-day.mjs';
+import { routinesToIcs } from '/routines-ics.mjs';
+import { FUSO } from '/timezone.mjs';
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -241,6 +243,18 @@ $('rt-antes').addEventListener('click', () => andar(-1));
 $('rt-depois').addEventListener('click', () => andar(1));
 $('rt-hoje').addEventListener('click', () => { mudarDia(contexto().hoje); $('rt-depois').focus(); });
 $('rt-vistas').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) mudarDia(dia ?? contexto().hoje, b.dataset.vista); });
+// The routines that are on, as a file for another calendar app. The notice names the ones the file can't say.
+$('rt-baixar').addEventListener('click', () => {
+  const { text, leftOut } = routinesToIcs(dados.rotinas, { zone: FUSO, now: Date.parse(agoraIso()), ...contexto() }), nomes = leftOut.join(', ');
+  if (text) {
+    const link = elemento('a'), url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
+    link.href = url; link.download = `${tx('Rotinas')}.ics`; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000); // the browser may still be reading it
+  }
+  const aviso = !text ? (nomes ? tx`Nada para baixar. Não cabem num calendário: ${nomes}.` : tx('Nada para baixar: nenhuma rotina está ligada.'))
+    : nomes ? tx`Calendário baixado. Ficaram de fora, porque não cabem nele: ${nomes}.` : tx('Calendário baixado. Agora importe o arquivo no seu app de calendário.');
+  mostrarAviso(aviso, { ms: nomes ? 12000 : 6000 });
+});
 $('lista').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || !dados) return;

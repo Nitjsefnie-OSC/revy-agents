@@ -10,7 +10,7 @@
 .rt-pagina h1{font:700 clamp(30px,3.2vw,40px)/1.08 Sora,sans-serif;letter-spacing:-.035em}
 .rt-pagina h1:focus{outline:0}
 .rt-pagina h2{font:600 19px/1.4 Sora,sans-serif;letter-spacing:-.02em}
-.rt-pagina :is(.rt-topo,.rt-anda,.rt-volta,.rt-x) svg{display:block;width:19px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.rt-pagina :is(.rt-topo,.rt-anda,.rt-baixar,.rt-volta,.rt-x) svg{display:block;width:19px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 .rt-some{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .rt-rosto{display:block;flex:none;border-radius:50%;object-fit:cover;background:color-mix(in srgb,var(--c) var(--mistura),var(--surface))}
 .rt-pagina :is(main,dialog) .rt-cheio{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:700}
@@ -75,6 +75,7 @@
 .rt-rostos{display:flex;align-items:center;justify-content:center;height:28px}.rt-rostos .rt-rosto{width:28px;height:28px}.rt-rostos .rt-rosto+.rt-rosto{margin-left:-7px}
 .rt-rostos em{margin-left:4px;color:var(--muted);font-size:14px;font-style:normal;font-weight:650}
 
+.rt-pagina .rt-baixar{display:flex;align-items:center;gap:8px;min-height:44px;margin:10px 0 0 auto;padding:0 10px;font-weight:650;color:var(--muted)}.rt-pagina .rt-baixar:hover{color:var(--ink)}
 .rt-faixas{display:grid;gap:26px;margin-top:30px}
 .rt-faixa{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .rt-pagina .rt-pilula{display:flex;align-items:center;gap:12px;max-width:100%;min-height:58px;padding:8px 18px 8px 8px;border-radius:16px;background:color-mix(in srgb,var(--c) var(--cartao),var(--bg));font-weight:650;line-height:1.3;text-align:start}

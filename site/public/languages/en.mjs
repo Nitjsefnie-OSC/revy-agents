@@ -2297,6 +2297,11 @@ export default {
   "Rotina": "Routine",
   "Ainda não rodou.": "Hasn't run yet.",
   "Não deu para apagar: {0}.": "Couldn't delete it: {0}.",
+  "Baixar para o meu calendário": "Download for my calendar",
+  "Calendário baixado. Agora importe o arquivo no seu app de calendário.": "Calendar downloaded. Now import the file into your calendar app.",
+  "Calendário baixado. Ficaram de fora, porque não cabem nele: {0}.": "Calendar downloaded. Left out, because they don't fit in it: {0}.",
+  "Nada para baixar. Não cabem num calendário: {0}.": "Nothing to download. These don't fit in a calendar: {0}.",
+  "Nada para baixar: nenhuma rotina está ligada.": "Nothing to download: no routine is on.",
   // model-picker.mjs
   "sem raciocínio": "no reasoning",
   "mínimo": "minimal",

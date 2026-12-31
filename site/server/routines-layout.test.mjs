@@ -2,7 +2,7 @@
 // routines-fixture.mjs data. A routine page in routine-page-layout.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { abrir, CHROME, EVENTO, itemNaFila, LOG_EVENTO, MOD_EVENTO, PR, semRolagem } from './routines-browser.mjs';
 import { memoryQueue } from '../../ops/routines/queue.mjs';
@@ -187,6 +187,22 @@ test('New routine: one agent goes straight to conversation; more, asks who does'
   await b.p.click('#nova-rotina'); await b.p.locator('#quem a').last().click();
   await b.p.locator('#criar-titulo', { hasText: 'Nova rotina' }).waitFor({ state: 'visible' });
   assert.match(await b.p.locator('#cabeca-agente').textContent(), /Jardineiro/);
+});
+
+test('download for another calendar: names and times of the ones that are on, and a notice with the ones that stay out', opcoes, async (t) => {
+  const { p } = await abrir(t), aviso = p.locator('.toast');
+  const [arquivo] = await Promise.all([p.waitForEvent('download'), p.click('#rt-baixar')]);
+  assert.equal(arquivo.suggestedFilename(), 'Rotinas.ics');
+  const texto = readFileSync(await arquivo.path(), 'utf8');
+  assert.deepEqual(texto.match(/(?<=^SUMMARY:).+(?=\r$)/gm), ['Resumo do dia', 'r2', 'Pagar a conta']);
+  assert.deepEqual(texto.match(/^DTSTART;.+(?=\r$)/gm), ['20261208T090000', '20261207T180000', '20261207T143000'].map((d) => `DTSTART;TZID=America/Sao_Paulo:${d}`));
+  assert.equal(await aviso.textContent(), 'Calendário baixado. Ficaram de fora, porque não cabem nele: Fila.');
+  if (FOTOS) { mkdirSync(FOTOS, { recursive: true }); await p.screenshot({ path: join(FOTOS, 'baixar.png') }); }
+  const b = await abrir(t, { largura: 390, crons: [CRONS[2]] });
+  await b.p.click('#rt-baixar');
+  assert.equal(await b.p.locator('.toast').textContent(), 'Nada para baixar. Não cabem num calendário: Fila.');
+  assert.equal(await semRolagem(b.p), true);
+  if (FOTOS) await b.p.screenshot({ path: join(FOTOS, 'baixar-390.png') });
 });
 
 test('empty and read error', opcoes, async (t) => {
