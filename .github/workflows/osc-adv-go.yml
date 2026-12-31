@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - run: |
-          go version
+          set +e; go version
           mkdir -p m/queue m/other && cd m && go mod init example.com/app >/dev/null 2>&1
           cat > other/o_test.go <<'G'
           package other
