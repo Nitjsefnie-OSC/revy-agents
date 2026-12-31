@@ -1,0 +1,66 @@
+# The whole Go retry of ops/pipeline with real `go test` runs: fails once, always fails, panics.
+name: OSC go retry
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git rev-parse HEAD; go version
+          mkdir -p /tmp/m/queue /tmp/m/other; cd /tmp/m; go mod init example.com/app
+          cat > other/o_test.go <<'G'
+          package other
+          import "testing"
+          func TestOther(t *testing.T) {}
+          G
+          cat > queue/q_test.go <<'G'
+          package queue
+          import ("fmt"; "os"; "testing")
+          func flaky(t *testing.T, name string) {
+            if _, err := os.Stat("/tmp/m/" + name); err != nil { os.WriteFile("/tmp/m/"+name, nil, 0o644); t.Error("bad luck") }
+          }
+          func TestFine(t *testing.T) {}
+          func TestFlaky(t *testing.T) { fmt.Print("half"); flaky(t, "one") }
+          func TestTable(t *testing.T) {
+            t.Run("a b", func(t *testing.T) { flaky(t, "two") })
+            t.Run("c", func(t *testing.T) {})
+          }
+          func TestAlways(t *testing.T) { if os.Getenv("CI_CASE") == "always" { t.Error("bug") } }
+          func TestPanic(t *testing.T) { if os.Getenv("CI_CASE") == "panic" { panic("bug") } }
+          G
+          cat > /tmp/run.mjs <<'J'
+          import assert from "node:assert/strict";
+          import { rmSync } from "node:fs";
+          const { rodarChecagem } = await import(`${process.env.GITHUB_WORKSPACE}/ops/pipeline/check.mjs`);
+          const { comandoParaRepetir, passouNaRepeticao } = await import(`${process.env.GITHUB_WORKSPACE}/ops/pipeline/base.mjs`);
+          const run = (checagem, CI_CASE) => rodarChecagem({ cwd: "/tmp/m", checagem, ambiente: { CI_CASE } });
+          for (const [name, retried, passed] of [["once", true, true], ["always", true, false], ["panic", false]]) {
+            for (const f of ["one", "two"]) rmSync(`/tmp/m/${f}`, { force: true });
+            const first = { comando: "go test ./...", ...(await run("go test ./...", name)) };
+            assert.equal(first.ok, false, first.saida);
+            const again = comandoParaRepetir(first);
+            console.log(name, first.linhasDeFalha, again);
+            assert.equal(Boolean(again), retried, name);
+            if (!again) continue;
+            const second = await run(again.comando, name);
+            console.log(second.saida);
+            assert.equal(passouNaRepeticao(second, again.nomes, again.runner), passed, name);
+          }
+          console.log("ALL CASES AS EXPECTED");
+          J
+          node /tmp/run.mjs
