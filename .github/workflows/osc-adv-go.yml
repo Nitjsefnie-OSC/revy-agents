@@ -1,0 +1,50 @@
+# Prints what `go test` really writes in the cases ops/pipeline/base.mjs has to tell apart.
+name: OSC go output
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          go version
+          mkdir -p m/queue m/other && cd m && go mod init example.com/app >/dev/null 2>&1
+          cat > other/o_test.go <<'G'
+          package other
+          import "testing"
+          func TestOther(t *testing.T) {}
+          G
+          show() { echo "##### $1"; shift; "$@" > /tmp/o 2>/tmp/e; c=$?; echo "exit $c"; cat -A /tmp/o; echo "-- stderr"; cat -A /tmp/e; }
+          head='package queue
+          import ("testing"; "os"; "fmt"; "time"; "log")
+          var _ = os.Exit; var _ = fmt.Print; var _ = time.Now; var _ = log.Print
+          func TestFine(t *testing.T) {}
+          func TestLast(t *testing.T) { defer t.Run("sub", func(t *testing.T) {}) }
+          '
+          t() { printf '%s\n%s\n' "$head" "$2" | sed 's/^          //' > queue/q_test.go; show "$1" go test ./...; }
+          t one 'func TestRetry(t *testing.T) { t.Error("boom") }'
+          t subtests 'func TestRetry(t *testing.T) { t.Run("a b", func(t *testing.T){ t.Error("boom") }); t.Run("ok", func(t *testing.T){}) }'
+          t panic 'func TestRetry(t *testing.T) { panic("boom") }'
+          t error-then-panic 'func TestA(t *testing.T) { t.Error("x") }
+          func TestRetry(t *testing.T) { panic("boom") }'
+          t exit 'func TestA(t *testing.T) { t.Error("x") }
+          func TestRetry(t *testing.T) { os.Exit(1) }'
+          t fatal-log 'func TestA(t *testing.T) { t.Error("x") }
+          func TestRetry(t *testing.T) { log.Fatal("x") }'
+          t no-newline 'func TestRetry(t *testing.T) { fmt.Print("half"); t.Error("boom") }'
+          t testmain 'func TestMain(m *testing.M) { m.Run(); os.Exit(1) }'
+          t testmain-fail 'func TestRetry(t *testing.T) { t.Error("x") }
+          func TestMain(m *testing.M) { c := m.Run(); fmt.Println("down"); os.Exit(c) }'
+          t build 'func TestRetry(t *testing.T) { nope }'
+          t vet 'func TestRetry(t *testing.T) { fmt.Printf("%d", "x") }'
+          t example 'func ExampleX() { fmt.Println("a")
+          // Output: b
+          }'
+          t fuzz 'func FuzzX(f *testing.F) { f.Add(1); f.Fuzz(func(t *testing.T, i int) { t.Error("x") }) }'
+          t retry 'func TestRetry(t *testing.T) { t.Run("a b", func(t *testing.T){ fmt.Print("half") }); fmt.Print("half") }
+          func TestSkip(t *testing.T) { t.Skip("no") }'
+          show verbose go test -v -count=1 -run "^(TestRetry|TestSkip)$" example.com/app/queue
+          show none go test -v -count=1 -run "^(TestNope)$" example.com/app/queue
