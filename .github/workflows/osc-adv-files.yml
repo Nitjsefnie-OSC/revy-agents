@@ -23,7 +23,7 @@ jobs:
           --health-cmd "pg_isready -U teste -d brain_teste" --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       BRAIN_DB_URL_TESTE: postgres://teste:teste@localhost:5432/brain_teste
-      OLD_CHAT_PHOTOS: ${{ github.workspace }}/../photos
+      OLD_CHAT_PHOTOS: /tmp/photos
       FILES: ${{ inputs.files }}
     steps:
       - uses: actions/checkout@v4
@@ -62,4 +62,4 @@ jobs:
           node --test --test-force-exit --test-reporter=spec ops/company/cost.test.mjs
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: photos, path: '${{ github.workspace }}/../photos', if-no-files-found: ignore }
+        with: { name: photos, path: /tmp/photos, if-no-files-found: ignore }
