@@ -1,4 +1,4 @@
-# Runs the test files given, with Postgres and Chrome, then the cost of the chat search on many messages; keeps the pictures.
+# Runs the test files given, with Postgres and Chrome; keeps the pictures.
 name: OSC adv files
 
 on:
@@ -24,6 +24,7 @@ jobs:
     env:
       BRAIN_DB_URL_TESTE: postgres://teste:teste@localhost:5432/brain_teste
       OLD_CHAT_PHOTOS: /tmp/photos
+      CHAT_TAREFAS_FOTOS: /tmp/photos
       FILES: ${{ inputs.files }}
     steps:
       - uses: actions/checkout@v4
@@ -35,31 +36,10 @@ jobs:
       - run: npx playwright install --no-shell chromium
       - name: Tests
         run: |
+          mkdir -p /tmp/photos
           sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
           export CHROME_PATH="$(node -p "require('playwright').chromium.executablePath()")"
           node --test --test-force-exit --test-concurrency=2 --test-timeout=180000 --test-reporter=spec $FILES
-      - name: Cost of the search
-        if: always()
-        run: |
-          cat > ops/company/cost.test.mjs <<'J'
-          import test from "node:test";
-          import { bancoDeTeste } from "../tests/database-fixture.mjs";
-          import { searchChats } from "./conversations.mjs";
-          test("cost", async (t) => {
-            const db = await bancoDeTeste(t, { migrado: true });
-            let from = 0;
-            for (const chats of [100, 1000, 5000]) {
-              await db.consultar(`insert into conversas (id, pessoa, titulo, atualizada) select gen_random_uuid(), case when n <= 5 then 'c' when n % 4 = 0 then 'b' else 'a' end, 'chat ' || n, now() - n * interval '1 minute' from generate_series($1::int, $2::int) n`, [from + 1, chats]);
-              await db.consultar(`insert into mensagens (conversa, ordem, papel, texto) select c.id, i, case when i % 2 = 0 then 'user' else 'assistant' end, (select string_agg('palavra' || (random() * 5000)::int, ' ') from generate_series(1, 120) where c.id is not null and i is not null) from conversas c, generate_series(0, 19) i where not exists (select 1 from mensagens m where m.conversa = c.id)`);
-              await db.consultar("analyze"); from = chats;
-              for (const words of ["palavra4321", "palavra4321 palavra77", "pala", "nada"]) {
-                for (const who of ["a", "c"]) { const t0 = performance.now(), r = await searchChats(db, who, words);
-                console.log(`${who}: ${chats} chats, ${chats * 20} messages, "${words}": ${r.chats.length} found, ${Math.round(performance.now() - t0)} ms`); }
-              }
-            }
-          });
-          J
-          node --test --test-force-exit --test-reporter=spec ops/company/cost.test.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: photos, path: /tmp/photos, if-no-files-found: ignore }
