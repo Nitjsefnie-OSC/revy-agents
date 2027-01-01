@@ -23,8 +23,36 @@ export const issueKey = (repo, number) => `${repo}#${number}`.toLowerCase();
 // Where GitHub shows `<!--` as text, it stays: inside a line, when no `-->` follows in the same paragraph. At the start of a line, or after a line that starts
 // with HTML of its own (a <pre> goes on over empty lines), it hides what follows, so that goes.
 const HTML = /^[ \t>*+\-\d.)]*<(?!!--)[a-z/?!]/im, LINE_START = /^[ \t>*+\-\d.)]*(?=<!--)/gm, EMPTY_LINE = /\n[ \t]*\n/g;
+// Where that HTML starts (-1: nowhere) and which `<!--` start a line. What a fence shows as code is neither, so fences are passed over, but only while it is
+// certain where they start and end: from the first doubtful line on (a fence in a quote or behind a list mark, a line further left than its fence) all counts.
+function marks(text) {
+  const starts = new Set(), lineEnd = (from) => (text.indexOf("\n", from) + 1 || text.length + 1) - 1;
+  let fence = null;
+  for (let at = 0, end; at < text.length; at = end + 1) {
+    end = lineEnd(at);
+    const line = text.slice(at, end), [, pad, mark = "", info] = /^( *)(`{3,}|~{3,})?([^]*)$/.exec(line);
+    let doubt = false;
+    if (fence) {
+      const run = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(line)?.[1], closes = run?.[0] === fence.mark[0] && run.length >= fence.mark.length;
+      if (closes && pad === fence.pad) fence = null;
+      else doubt = closes || (/[^ \t]/.test(line) && pad.length < fence.pad.length);
+    } else if (line.startsWith("<!--")) {
+      starts.add(at);
+      const close = text.indexOf("-->", at + 2);
+      if (close < 0) break;
+      end = lineEnd(close);
+    } else if (mark && (mark[0] === "~" || !info.includes("`"))) fence = { pad, mark };
+    else doubt = /`{3}|~{3}|^[ \t>*+\-\d.)]*<!--/.test(line) || HTML.test(line);
+    if (doubt) {
+      const rest = text.slice(at), html = rest.search(HTML);
+      for (const m of rest.matchAll(LINE_START)) starts.add(at + m.index + m[0].length);
+      return { html: html < 0 ? -1 : at + html, starts };
+    }
+  }
+  return { html: -1, starts };
+}
 function strip(text) {
-  const html = text.search(HTML), starts = new Set(Array.from(text.matchAll(LINE_START), (m) => m.index + m[0].length));
+  const { html, starts } = marks(text);
   let out = "", from = 0, close = 0, paragraph = -1;
   // Both marks are looked for again only once they are passed: a text full of `<!--` must not hold up the server.
   for (let at = text.indexOf("<!--"); at >= 0; at = text.indexOf("<!--", from)) {
