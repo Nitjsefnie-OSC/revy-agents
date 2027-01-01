@@ -20,18 +20,33 @@ const TITLE_MAX = 200, TEXT_MAX = 15_000, QUOTED_MAX = 18_000;
 
 export const issueKey = (repo, number) => `${repo}#${number}`.toLowerCase();
 
-const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
+// Where GitHub shows `<!--` as text, it stays: inside a line, when no `-->` follows in the same paragraph. At the start of a line, or after a line that starts
+// with HTML of its own (a <pre> goes on over empty lines), it hides what follows, so that goes.
+const HTML = /^[ \t>*+\-\d.)]*<(?!!--)[a-z/?!]/im, LINE_START = /^[ \t>*+\-\d.)]*(?=<!--)/gm, EMPTY_LINE = /\n[ \t]*\n/g;
+function strip(text) {
+  const html = text.search(HTML), starts = new Set(Array.from(text.matchAll(LINE_START), (m) => m.index + m[0].length));
+  let out = "", from = 0, close = 0, paragraph = -1;
+  // Both marks are looked for again only once they are passed: a text full of `<!--` must not hold up the server.
+  for (let at = text.indexOf("<!--"); at >= 0; at = text.indexOf("<!--", from)) {
+    if (close >= 0 && close < at + 4) close = text.indexOf("-->", at + 4);
+    if (paragraph < at) { EMPTY_LINE.lastIndex = at; paragraph = EMPTY_LINE.exec(text)?.index ?? text.length; }
+    const hides = (html >= 0 && html < at) || starts.has(at);
+    if (!hides && (close < 0 || close > paragraph)) { out += text.slice(from, at + 4); from = at + 4; continue; }
+    out += text.slice(from, at);
+    from = close < 0 ? text.length : close + 3;
+  }
+  return out + text.slice(from);
+}
 function withoutComments(text) {
   let before;
-  do { before = text; text = text.replace(COMMENT, ""); } while (text !== before);
+  do { before = text; text = strip(text); } while (text !== before);
   return text;
 }
 
 /** The request of the task: title, link and the issue's text, each line of it a quote, so nothing inside can pass for the rest. */
 export function requestOf(repo, issue) {
-  const clean = (t) => withoutComments(limpo(t)), number = issue.number;
-  const all = clean(issue.body).trim(), quoted = all.slice(0, TEXT_MAX).split("\n").map((l) => (l.trim() ? `> ${l}` : ">")).join("\n").slice(0, QUOTED_MAX);
-  const title = uma(clean(issue.title)).slice(0, TITLE_MAX) || tx`Issue #${number}`;
+  const number = issue.number, all = withoutComments(limpo(issue.body)).trim(), quoted = all.slice(0, TEXT_MAX).split("\n").map((l) => (l.trim() ? `> ${l}` : ">")).join("\n").slice(0, QUOTED_MAX);
+  const title = uma(limpo(issue.title)).slice(0, TITLE_MAX) || tx`Issue #${number}`;
   return [
     title,
     `https://github.com/${repo}/issues/${number}`,
