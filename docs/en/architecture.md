@@ -77,6 +77,16 @@ The dashboard, the server's messages and the agents follow the person's choice i
 `config/cliente.json`. The Portuguese sentence in the code is the key; the English is in `site/public/languages/en.mjs` and
 `site/server/language-en.mjs`. A sentence without a translation shows in Portuguese.
 
+## Audio to text
+
+The chat microphone, and voice messages on Telegram and WhatsApp, become text before an agent reads them, on the machine where
+Revy Agents runs (`ops/transcription/`). It is off until the owner turns it on in **Settings › Audio**, which downloads the model (335 MB). It
+finds the language by itself (14 of them, English and Portuguese included). Each audio opens a process that ends with it, so it uses no memory
+when idle, and about 600 to 900 MB while it works. One audio at a time, up to 10 minutes. No key and no outside service: `GROQ_API_KEY`, which
+did this before, is no longer read.
+
+Live voice conversation (`voz`) is another thing, and its audio goes to Google.
+
 ## State
 
 - **Postgres** holds the operational state (approvals, proposals, pipeline cards), only on `127.0.0.1`: `ops/common/database.mjs`.
