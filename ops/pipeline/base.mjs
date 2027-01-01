@@ -162,10 +162,12 @@ function vitestRetry(r) {
   if (r.codigo != null && r.codigo !== 1) return null;
   const lines = withoutColors(r.saida).split(/\r?\n/).map((line) => line.trim());
   const found = (pattern) => lines.map((line) => pattern.exec(line)).filter(Boolean);
-  // The total in the summary. A run that stops at the first failure (`bail`) counts tests and files there that never ran.
+  // The total in the summary. A run that stops at the first failure (`bail`) counts tests and files there that never ran, and the
+  // rest of a file that ran at the same time as skipped. A test skipped on purpose looks the same, so that run is not repeated either.
   const total = (label) => {
     const rows = found(new RegExp(`^${label}\\s+(\\d+) failed(.*) \\((\\d+)\\)$`));
     const [, failed, others, all] = rows.length === 1 ? rows[0] : [];
+    if (/ skipped/.test(others)) return null;
     return Number(failed) + [...String(others).matchAll(/\d+/g)].reduce((sum, n) => sum + Number(n), 0) === Number(all) ? Number(failed) : null;
   };
   const count = total("Tests"), header = found(/^⎯+ Failed Tests (\d+) ⎯+$/), dividers = found(/^⎯+\[\d+\/(\d+)\]⎯+$/);

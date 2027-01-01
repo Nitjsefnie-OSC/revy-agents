@@ -458,6 +458,7 @@ test("Vitest retry: many failures, tests that never ran, an error outside the te
   no(VITEST_PLAIN.replace("1 failed | 1 passed (2)", "2 failed (2)"), "another file failed");
   no(VITEST_PLAIN.replace("1 failed | 3 passed (4)", "1 failed (4)"), "bail: the other tests of the file never ran");
   no(VITEST_PLAIN.replace("1 failed | 1 passed (2)", "1 failed (2)"), "bail: the other file never ran");
+  no(VITEST_PLAIN.replace("1 failed | 3 passed (4)", "1 failed | 2 passed | 6 skipped (9)"), "bail: the rest of a file that ran at the same time counts as skipped");
   no(VITEST_PLAIN.replace("[1/1]", "[2/2]"), "a hook failed before it, and its header was cut");
   no(`${VITEST_PLAIN}     Errors  1 error\n`, "an unhandled error");
   no(`${VITEST_PLAIN}Type Errors  1 error\n`, "a type error");
