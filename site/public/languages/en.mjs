@@ -3155,6 +3155,7 @@ export default {
 
   // Task popup time strip (task-time-strip.mjs).
   "Passar de novo": "Play it again",
+  "Velocidade: {0}": "Speed: {0}",
   "Ver maior": "See larger",
   "Ver menor": "See smaller",
   "Para onde foi o tempo": "Where the time went",
